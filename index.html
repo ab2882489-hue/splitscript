@@ -1,0 +1,4030 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SplitScript — Shared Expense Language & Playground</title>
+<meta name="description" content="A domain-specific language and interactive browser playground for shared expenses, exact integer-paisa balances, minimum-transfer settlements, and polite payment reminders.">
+<meta property="og:title" content="SplitScript">
+<meta property="og:description" content="Say who paid. We'll settle the rest. Exact shared-expense DSL with live compiler diagnostics and settlement optimiser.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* ===== DESIGN TOKENS ===== */
+:root {
+  --bg: #F7F6FA;
+  --surface: #FFFFFF;
+  --surface-alt: #F3F0F8;
+  --lavender: #EDE7F6;
+  --lavender-hover: #E3DAF2;
+  --primary: #5B2A86;
+  --primary-hover: #4B2170;
+  --primary-ink: #FFFFFF;
+  --text: #1E2430;
+  --text-muted: #586274;
+  --text-subtle: #6E788A;
+  --border: #E5E1EE;
+  --border-strong: #D3CBE3;
+  --credit: #15803D;
+  --credit-bg: #EBF9F0;
+  --credit-bar: #16A34A;
+  --debt: #C2384C;
+  --debt-bg: #FDF0F2;
+  --debt-bar: #E14D63;
+  --warn: #A16207;
+  --warn-bg: #FEF7E6;
+  --err-line: rgba(225, 77, 99, 0.14);
+  --warn-line: rgba(217, 119, 6, 0.14);
+  --tok-kw: #5B2A86;
+  --tok-num: #0F766E;
+  --tok-str: #B45309;
+  --tok-cmt: #747D8C;
+  --tok-ident: #1E2430;
+  --tok-op: #6C5D82;
+  --shadow: 0 1px 3px rgba(27, 18, 46, 0.05), 0 8px 24px rgba(27, 18, 46, 0.04);
+  --shadow-lg: 0 20px 50px rgba(22, 13, 38, 0.18);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-code: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html.dark {
+  --bg: #110F18;
+  --surface: #1A1725;
+  --surface-alt: #211D30;
+  --lavender: #2B2340;
+  --lavender-hover: #362C50;
+  --primary: #B794F6;
+  --primary-hover: #C9AEFA;
+  --primary-ink: #181026;
+  --text: #F2EFF9;
+  --text-muted: #B0ABC4;
+  --text-subtle: #9690AE;
+  --border: #2D2742;
+  --border-strong: #3E3659;
+  --credit: #4ADE80;
+  --credit-bg: rgba(74, 222, 128, 0.12);
+  --credit-bar: #22C55E;
+  --debt: #FB7185;
+  --debt-bg: rgba(251, 113, 133, 0.13);
+  --debt-bar: #F43F5E;
+  --warn: #FBBF24;
+  --warn-bg: rgba(251, 191, 36, 0.12);
+  --err-line: rgba(244, 63, 94, 0.22);
+  --warn-line: rgba(251, 191, 36, 0.18);
+  --tok-kw: #C4B5FD;
+  --tok-num: #5EEAD4;
+  --tok-str: #FCD34D;
+  --tok-cmt: #8C86A6;
+  --tok-ident: #EBE7F5;
+  --tok-op: #A496C2;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.22);
+  --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font-ui);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+html.dark body { letter-spacing: 0.005em; }
+
+button, select, textarea, input {
+  font: inherit;
+  color: inherit;
+}
+button:focus-visible, a:focus-visible, select:focus-visible,
+textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.mono { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+.tnum { font-variant-numeric: tabular-nums; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+/* ===== HEADER ===== */
+.app-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.header-inner {
+  max-width: 1460px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.brand-text { min-width: 0; }
+.brand-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.brand-tag {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ===== BUTTONS & CONTROLS ===== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+.btn:hover { background: var(--surface-alt); border-color: var(--border-strong); }
+.btn:active { transform: translateY(1px); }
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+.btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn-soft {
+  background: var(--lavender);
+  border-color: transparent;
+  color: var(--primary);
+  font-weight: 600;
+}
+.btn-soft:hover { background: var(--lavender-hover); }
+.btn-sm { height: 30px; padding: 0 10px; font-size: 12.5px; }
+.btn-icon { width: 36px; padding: 0; }
+.select-wrap { position: relative; }
+.header-select {
+  height: 36px;
+  padding: 0 30px 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.header-select:hover { border-color: var(--border-strong); background: var(--surface-alt); }
+.select-wrap svg {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--text-muted);
+}
+
+/* ===== MAIN WORKSPACE ===== */
+.workspace {
+  flex: 1;
+  width: 100%;
+  max-width: 1460px;
+  margin: 0 auto;
+  padding: 20px 24px 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  gap: 20px;
+  align-items: start;
+}
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.panel-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.panel-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.panel-head-actions { display: flex; align-items: center; gap: 8px; }
+
+/* ===== CODE EDITOR ===== */
+.editor-shell {
+  position: relative;
+  display: flex;
+  height: 490px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.editor-gutter {
+  width: 48px;
+  flex-shrink: 0;
+  padding: 16px 8px 16px 0;
+  text-align: right;
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-subtle);
+  background: var(--surface-alt);
+  border-right: 1px solid var(--border);
+  user-select: none;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.editor-gutter div { padding-right: 4px; position: relative; }
+.editor-gutter div.has-error { color: var(--debt); font-weight: 600; }
+.editor-gutter div.has-warn { color: var(--warn); font-weight: 600; }
+.editor-surface {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.editor-highlight, .editor-input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 16px 18px;
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 1.65;
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre;
+  word-wrap: normal;
+  border: 0;
+  outline: 0;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.editor-highlight {
+  pointer-events: none;
+  color: var(--tok-ident);
+  background: transparent;
+  z-index: 1;
+}
+.editor-input {
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  resize: none;
+  z-index: 2;
+  -webkit-text-fill-color: transparent;
+}
+.editor-input::selection { background: rgba(91, 42, 134, 0.22); }
+html.dark .editor-input::selection { background: rgba(183, 148, 246, 0.28); }
+.editor-input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary); }
+
+.tok-kw { color: var(--tok-kw); font-weight: 600; }
+.tok-num { color: var(--tok-num); }
+.tok-str { color: var(--tok-str); }
+.tok-cmt { color: var(--tok-cmt); font-style: italic; }
+.tok-ident { color: var(--tok-ident); }
+.tok-op { color: var(--tok-op); }
+.diag-mark {
+  background: var(--err-line);
+  text-decoration: underline wavy var(--debt);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.3px;
+  border-radius: 2px;
+  color: inherit;
+}
+.diag-mark.is-warn {
+  background: var(--warn-line);
+  text-decoration-color: var(--warn);
+}
+.editor-tooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: 340px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.editor-tooltip.show { opacity: 1; transform: translateY(0); }
+.editor-tooltip .tt-sev { font-weight: 600; margin-right: 4px; }
+.editor-tooltip .tt-err { color: var(--debt); }
+.editor-tooltip .tt-warn { color: var(--warn); }
+.editor-tooltip .tt-hint { color: var(--text-muted); margin-top: 3px; font-size: 12px; }
+
+.editor-status {
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-alt);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+.status-msg { font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.status-ok { color: var(--credit); }
+.status-err { color: var(--debt); }
+.status-warn { color: var(--warn); }
+.status-right { display: flex; align-items: center; gap: 14px; color: var(--text-muted); }
+
+/* ===== PROBLEMS LIST ===== */
+.problems-list {
+  border-top: 1px solid var(--border);
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--surface);
+}
+.problems-list:empty { display: none; }
+.problem-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.problem-item:last-child { border-bottom: 0; }
+.problem-item:hover { background: var(--surface-alt); }
+.problem-tag {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding-top: 1px;
+}
+.problem-tag.is-err { color: var(--debt); }
+.problem-tag.is-warn { color: var(--warn); }
+.problem-text { font-size: 12.5px; line-height: 1.45; color: var(--text); }
+.problem-loc { color: var(--text-muted); font-family: var(--font-code); font-size: 12px; margin-right: 4px; }
+.problem-hint { display: block; color: var(--text-muted); margin-top: 2px; font-size: 12px; }
+
+/* ===== RIGHT PANEL: TABS ===== */
+.group-strip {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+}
+.group-strip[hidden] { display: none; }
+.group-strip-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.seg-group { display: inline-flex; gap: 4px; }
+.seg-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+.seg-btn:hover { color: var(--text); background: var(--lavender); }
+.seg-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--border);
+  font-weight: 600;
+}
+
+.tablist {
+  display: flex;
+  gap: 2px;
+  padding: 8px 14px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.tab-btn {
+  position: relative;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 8px 8px 0 0;
+  transition: color 140ms ease, background 140ms ease;
+}
+.tab-btn:hover { color: var(--text); background: var(--surface-alt); }
+.tab-btn[aria-selected="true"] {
+  color: var(--primary);
+  font-weight: 600;
+}
+.tab-btn[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  background: var(--primary);
+  border-radius: 2px 2px 0 0;
+}
+
+.tab-body {
+  padding: 20px;
+  min-height: 500px;
+  max-height: 700px;
+  overflow-y: auto;
+}
+.tab-panel { animation: fadeIn 180ms ease; }
+.tab-panel[hidden] { display: none; }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== SUMMARY TAB ===== */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.stat-card {
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.stat-label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+.stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.summary-callout {
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  background: var(--lavender);
+  color: var(--text);
+  margin-bottom: 18px;
+}
+.summary-callout-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  margin-bottom: 4px;
+}
+.summary-sentence {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.summary-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 18px 0 10px;
+}
+.mini-list { border-top: 1px solid var(--border); }
+.mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.amt-credit { color: var(--credit); font-weight: 600; }
+.amt-debt { color: var(--debt); font-weight: 600; }
+.amt-zero { color: var(--text-muted); font-weight: 500; }
+
+/* ===== BALANCES CHART ===== */
+.balance-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.bal-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 150px;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.bal-row:last-child { border-bottom: 0; }
+.bal-person {
+  font-weight: 600;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bal-sub { display: block; font-size: 11.5px; font-weight: 400; color: var(--text-muted); }
+.bal-track {
+  position: relative;
+  height: 22px;
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  align-items: center;
+}
+.bal-zero-line { height: 100%; background: var(--border-strong); }
+.bal-half { height: 14px; position: relative; display: flex; align-items: center; }
+.bal-half.left { justify-content: flex-end; }
+.bal-half.right { justify-content: flex-start; }
+.bal-bar {
+  height: 100%;
+  border-radius: 4px;
+  transform-origin: left center;
+  animation: barGrow 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.bal-half.left .bal-bar { background: var(--debt-bar); transform-origin: right center; border-radius: 4px 0 0 4px; }
+.bal-half.right .bal-bar { background: var(--credit-bar); border-radius: 0 4px 4px 0; }
+@keyframes barGrow { from { transform: scaleX(0); opacity: 0.4; } to { transform: scaleX(1); opacity: 1; } }
+.bal-amount { text-align: right; font-size: 13px; }
+.bal-state { display: block; font-size: 11.5px; font-weight: 400; color: var(--text-muted); }
+
+/* ===== SETTLE UP ===== */
+.settle-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--lavender);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.settle-badge {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.settle-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 14px 0 0;
+  line-height: 1.5;
+}
+.transfer-list { display: flex; flex-direction: column; gap: 10px; }
+.transfer-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  transition: opacity 160ms ease, background 160ms ease;
+}
+.transfer-card.is-paid { background: var(--surface-alt); opacity: 0.72; }
+.transfer-card.is-paid .transfer-route { text-decoration: line-through; }
+.transfer-route { font-size: 14.5px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.transfer-arrow { color: var(--primary); font-weight: 700; }
+.transfer-acct {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.transfer-right { display: flex; align-items: center; gap: 12px; }
+.transfer-amt { font-size: 15px; font-weight: 700; color: var(--text); }
+.check-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text-muted);
+  user-select: none;
+}
+.check-toggle input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+
+/* ===== REMINDERS ===== */
+.reminder-list { display: flex; flex-direction: column; gap: 14px; }
+.reminder-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+  background: var(--surface);
+}
+.reminder-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.reminder-who { font-size: 14.5px; font-weight: 600; }
+.reminder-sched { font-size: 12px; color: var(--primary); font-weight: 500; }
+.reminder-msg {
+  margin: 8px 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.reminder-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ===== TABLES (LEDGER & TOKENS) ===== */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td {
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--surface-alt);
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+.split-detail { color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.group-sep {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  margin: 18px 0 8px;
+}
+.group-sep:first-child { margin-top: 0; }
+
+/* ===== UNDER THE HOOD ===== */
+.subtabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+.pipeline-flow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.pipe-stage {
+  padding: 12px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  text-align: center;
+}
+.pipe-stage-name { font-size: 12.5px; font-weight: 600; color: var(--primary); }
+.pipe-stage-count { font-size: 16px; font-weight: 700; margin: 4px 0 2px; }
+.pipe-stage-time { font-size: 11.5px; color: var(--text-muted); }
+.pipe-note {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.55;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.ast-tree {
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.55;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--surface-alt);
+  overflow-x: auto;
+}
+.ast-tree details { margin-left: 16px; }
+.ast-tree > details { margin-left: 0; }
+.ast-tree summary { cursor: pointer; padding: 2px 0; list-style-position: outside; }
+.ast-type { color: var(--tok-kw); font-weight: 600; }
+.ast-key { color: var(--text-muted); }
+.ast-val-str { color: var(--tok-str); }
+.ast-val-num { color: var(--tok-num); }
+.ast-leaf { margin-left: 16px; padding: 1px 0; }
+
+/* ===== SELF TESTS ===== */
+.test-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.test-row {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.test-row:last-child { border-bottom: 0; }
+.test-pass { color: var(--credit); font-weight: 700; }
+.test-fail { color: var(--debt); font-weight: 700; }
+.test-detail { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+
+/* ===== EXPORT ===== */
+.export-pre {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow: auto;
+  max-height: 410px;
+  white-space: pre;
+}
+.export-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ===== EMPTY STATE ===== */
+.empty-state {
+  text-align: center;
+  padding: 56px 24px;
+  max-width: 420px;
+  margin: 0 auto;
+}
+.empty-state h3 { margin: 0 0 8px; font-size: 16px; }
+.empty-state p { margin: 0 0 18px; color: var(--text-muted); font-size: 13.5px; line-height: 1.55; }
+
+/* ===== DOCS DRAWER ===== */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 12, 28, 0.48);
+  z-index: 45;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(520px, 100vw);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.drawer.open { transform: translateX(0); }
+.drawer-head {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.drawer-head h2 { margin: 0; font-size: 16px; }
+.drawer-body { padding: 20px; overflow-y: auto; flex: 1; }
+.drawer-body h3 { margin: 22px 0 8px; font-size: 14px; color: var(--primary); }
+.drawer-body h3:first-child { margin-top: 0; }
+.doc-item { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.doc-item:last-child { border-bottom: 0; }
+.doc-code {
+  margin: 6px 0;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  font-family: var(--font-code);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.doc-desc { font-size: 13px; color: var(--text-muted); margin: 4px 0; }
+
+/* ===== FOOTER & TOAST ===== */
+.app-footer {
+  max-width: 1460px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 12px 24px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+.footer-links { display: flex; align-items: center; gap: 10px; }
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(16px);
+  background: #1E1929;
+  color: #FFFFFF;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 80;
+  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 1024px) {
+  .workspace { grid-template-columns: 1fr; padding: 14px 16px 24px; }
+  .editor-shell { height: 340px; }
+  .tab-body { max-height: none; min-height: 360px; }
+  .pipeline-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .header-inner { padding: 10px 14px; flex-wrap: wrap; }
+  .brand-tag { display: none; }
+  .header-actions { width: 100%; overflow-x: auto; padding-bottom: 2px; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bal-row { grid-template-columns: 88px minmax(0, 1fr) 118px; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 3h5v5"></path>
+          <path d="M4 20L21 3"></path>
+          <path d="M21 16v5h-5"></path>
+          <path d="M15 15l6 6"></path>
+          <path d="M4 4l5 5"></path>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">SplitScript</div>
+        <div class="brand-tag">Say who paid. We'll settle the rest.</div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div class="select-wrap">
+        <label class="sr-only" for="exampleSelect">Load example program</label>
+        <select id="exampleSelect" class="header-select">
+          <option value="">Examples…</option>
+          <option value="friendsTrip">Friends trip</option>
+          <option value="flatmates">Flatmates monthly rent and bills</option>
+          <option value="officeLunch">Office lunch with tax and tip</option>
+          <option value="unevenExact">Uneven split with exact amounts</option>
+          <option value="errorDemo">Error demo</option>
+          <option value="twoGroups">Two groups</option>
+        </select>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+
+      <button type="button" id="docsBtn" class="btn">Docs</button>
+      <button type="button" id="shareBtn" class="btn">Share link</button>
+      <button type="button" id="themeBtn" class="btn btn-icon" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="workspace">
+  <!-- LEFT PANEL: EDITOR -->
+  <section class="panel" aria-labelledby="editorTitle">
+    <div class="panel-head">
+      <div>
+        <h1 class="panel-title" id="editorTitle">Your program</h1>
+      </div>
+      <div class="panel-head-actions">
+        <button type="button" id="clearBtn" class="btn btn-sm">Clear</button>
+        <button type="button" id="runBtn" class="btn btn-primary btn-sm" title="Run program (Ctrl+Enter or Cmd+Enter)">Run</button>
+      </div>
+    </div>
+
+    <div class="editor-shell">
+      <div class="editor-gutter" id="editorGutter" aria-hidden="true"></div>
+      <div class="editor-surface">
+        <pre class="editor-highlight" id="editorHighlight" aria-hidden="true"></pre>
+        <textarea
+          id="editorInput"
+          class="editor-input"
+          aria-label="SplitScript program editor"
+          spellcheck="false"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          placeholder="# Start with a group and some expenses&#10;currency PKR&#10;group Trip = ali, sara, bilal&#10;expense Dinner 3000 paid by ali split equally&#10;settle"
+        ></textarea>
+      </div>
+    </div>
+
+    <div class="editor-status">
+      <span id="statusMsg" class="status-msg status-ok" role="status" aria-live="polite">✓ No errors</span>
+      <div class="status-right">
+        <span id="cursorPos" class="mono">Ln 1, Col 1</span>
+        <span>Ctrl+Enter to run</span>
+      </div>
+    </div>
+
+    <div id="problemsList" class="problems-list" aria-label="Compiler diagnostics"></div>
+  </section>
+
+  <!-- RIGHT PANEL: RESULTS -->
+  <section class="panel" aria-label="Program output">
+    <div id="groupStrip" class="group-strip" hidden>
+      <span class="group-strip-label">View group:</span>
+      <div id="groupButtons" class="seg-group" role="group" aria-label="Filter results by group"></div>
+    </div>
+
+    <div class="tablist" role="tablist" aria-label="Output views">
+      <button type="button" class="tab-btn" role="tab" id="tab-summary" aria-controls="panel-summary" aria-selected="true" data-tab="summary">Summary</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-balances" aria-controls="panel-balances" aria-selected="false" tabindex="-1" data-tab="balances">Balances</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-settle" aria-controls="panel-settle" aria-selected="false" tabindex="-1" data-tab="settle">Settle Up</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-reminders" aria-controls="panel-reminders" aria-selected="false" tabindex="-1" data-tab="reminders">Reminders</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-ledger" aria-controls="panel-ledger" aria-selected="false" tabindex="-1" data-tab="ledger">Ledger</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-hood" aria-controls="panel-hood" aria-selected="false" tabindex="-1" data-tab="hood">Under the Hood</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-export" aria-controls="panel-export" aria-selected="false" tabindex="-1" data-tab="export">Export</button>
+    </div>
+
+    <div class="tab-body">
+      <div id="panel-summary" class="tab-panel" role="tabpanel" aria-labelledby="tab-summary"></div>
+      <div id="panel-balances" class="tab-panel" role="tabpanel" aria-labelledby="tab-balances" hidden></div>
+      <div id="panel-settle" class="tab-panel" role="tabpanel" aria-labelledby="tab-settle" hidden></div>
+      <div id="panel-reminders" class="tab-panel" role="tabpanel" aria-labelledby="tab-reminders" hidden></div>
+      <div id="panel-ledger" class="tab-panel" role="tabpanel" aria-labelledby="tab-ledger" hidden></div>
+      <div id="panel-hood" class="tab-panel" role="tabpanel" aria-labelledby="tab-hood" hidden></div>
+      <div id="panel-export" class="tab-panel" role="tabpanel" aria-labelledby="tab-export" hidden></div>
+    </div>
+  </section>
+</main>
+
+<footer class="app-footer">
+  <span>SplitScript runs locally in your browser using exact integer arithmetic (paisa).</span>
+  <div class="footer-links">
+    <button type="button" id="footerTestsBtn" class="btn btn-sm">Run self-tests</button>
+    <button type="button" id="footerDocsBtn" class="btn btn-sm">Language docs</button>
+  </div>
+</footer>
+
+<div id="editorTooltip" class="editor-tooltip" role="tooltip"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- DOCS DRAWER -->
+<div id="docsBackdrop" class="drawer-backdrop"></div>
+<aside id="docsDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="docsTitle" tabindex="-1">
+  <div class="drawer-head">
+    <h2 id="docsTitle">SplitScript Documentation</h2>
+    <button type="button" id="closeDocsBtn" class="btn btn-sm" aria-label="Close documentation">Close</button>
+  </div>
+  <div class="drawer-body" id="docsBody"></div>
+</aside>
+<script>
+(function () {
+  'use strict';
+
+  /* ===== 1. UTILITIES & EXACT MONEY MATH ===== */
+  // All money is stored as integer minor units (paisa, 100 paisa = 1 unit) using BigInt
+  // so floating-point rounding drift never occurs, even for arbitrarily large amounts.
+
+  const KNOWN_CURRENCIES = new Set([
+    'PKR', 'USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR', 'CAD', 'AUD', 'JPY',
+    'CNY', 'TRY', 'BDT', 'LKR', 'MYR', 'SGD', 'CHF', 'NZD', 'ZAR', 'QAR',
+    'KWD', 'OMR', 'BHD', 'EGP', 'IDR', 'PHP', 'THB', 'VND', 'KRW', 'HKD',
+    'SEK', 'NOK', 'DKK', 'PLN', 'BRL', 'MXN', 'NGN', 'KES', 'GHS', 'RUB'
+  ]);
+
+  const KEYWORDS = new Set([
+    'currency', 'group', 'account', 'expense', 'paid', 'by', 'in', 'split',
+    'equally', 'shares', 'exact', 'percent', 'except', 'tax', 'tip',
+    'payment', 'pays', 'settle', 'remind', 'all', 'every', 'days', 'day'
+  ]);
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function normKey(name) {
+    return String(name).trim().toLocaleLowerCase();
+  }
+
+  function prettyName(name) {
+    const s = String(name || '');
+    if (!s) return s;
+    // Title-case purely lowercase ASCII identifiers in prose while preserving Urdu/mixed case.
+    if (/^[a-z][a-z0-9_]*$/.test(s)) {
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    return s;
+  }
+
+  function pow10(n) {
+    let r = 1n;
+    for (let i = 0; i < n; i++) r *= 10n;
+    return r;
+  }
+
+  // Parses decimal text strictly into { digits: BigInt, scale: number, negative: boolean }.
+  function parseDecimal(raw) {
+    const s = String(raw).trim();
+    const neg = s.startsWith('-');
+    const clean = neg ? s.slice(1) : s;
+    const parts = clean.split('.');
+    const whole = parts[0] || '0';
+    const frac = parts[1] || '';
+    const digits = BigInt(whole + frac);
+    return { digits: neg ? -digits : digits, scale: frac.length, negative: neg, fracLen: frac.length };
+  }
+
+  // Converts a decimal token text to exact minor units (paisa BigInt). Returns { ok, value, tooManyDecimals }.
+  function toPaisa(raw) {
+    const d = parseDecimal(raw);
+    if (d.fracLen > 2) {
+      return { ok: false, value: 0n, tooManyDecimals: true };
+    }
+    const mult = pow10(2 - d.scale);
+    return { ok: true, value: d.digits * mult, tooManyDecimals: false };
+  }
+
+  // Exact integer round-half-up for numerator / denominator (denominator > 0n).
+  function divRoundHalfUp(num, den) {
+    const neg = num < 0n;
+    const absNum = neg ? -num : num;
+    const q = absNum / den;
+    const r = absNum % den;
+    const rounded = (r * 2n >= den) ? q + 1n : q;
+    return neg ? -rounded : rounded;
+  }
+
+  // Computes tax/tip minor units from basePaisa and percentage raw string (e.g. "10" or "7.5").
+  function computePercentOfPaisa(basePaisa, pctRaw) {
+    const d = parseDecimal(pctRaw);
+    const den = 100n * pow10(d.scale);
+    return divRoundHalfUp(basePaisa * d.digits, den);
+  }
+
+  // Formats BigInt minor units with thousands separators and 2 decimals (never converts to Number).
+  function formatPaisa(paisa, opts) {
+    const o = opts || {};
+    const neg = paisa < 0n;
+    const abs = neg ? -paisa : paisa;
+    const wholeStr = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const fracStr = (abs % 100n).toString().padStart(2, '0');
+    const sign = neg ? '−' : (o.showPlus && paisa > 0n ? '+' : '');
+    const core = `${wholeStr}.${fracStr}`;
+    if (o.currency) return `${sign}${o.currency} ${core}`;
+    return `${sign}${core}`;
+  }
+
+  // Plain ASCII minus for CSV/JSON exports.
+  function formatPaisaPlain(paisa) {
+    const neg = paisa < 0n;
+    const abs = neg ? -paisa : paisa;
+    return `${neg ? '-' : ''}${(abs / 100n).toString()}.${(abs % 100n).toString().padStart(2, '0')}`;
+  }
+
+  function formatDecimalValue(digits, scale) {
+    const neg = digits < 0n;
+    const abs = neg ? -digits : digits;
+    if (scale === 0) return (neg ? '-' : '') + abs.toString();
+    const s = abs.toString().padStart(scale + 1, '0');
+    const whole = s.slice(0, -scale);
+    const frac = s.slice(-scale).replace(/0+$/, '');
+    return (neg ? '-' : '') + (frac ? `${whole}.${frac}` : whole);
+  }
+
+  // Distributes totalPaisa across weights[] (array of positive BigInts) using Largest Remainder Method.
+  // Guarantees sum(result) === totalPaisa strictly with deterministic tie-breaking by order.
+  function distributeLargestRemainder(totalPaisa, weights) {
+    const count = weights.length;
+    if (count === 0) return [];
+    let weightSum = 0n;
+    for (let i = 0; i < count; i++) weightSum += weights[i];
+    if (weightSum <= 0n) return weights.map(() => 0n);
+
+    const floors = new Array(count);
+    const remainders = new Array(count);
+    let distributed = 0n;
+    for (let i = 0; i < count; i++) {
+      const exactNum = totalPaisa * weights[i];
+      floors[i] = exactNum / weightSum;
+      remainders[i] = { index: i, rem: exactNum % weightSum };
+      distributed += floors[i];
+    }
+
+    let leftover = totalPaisa - distributed;
+    remainders.sort((a, b) => {
+      if (b.rem > a.rem) return 1;
+      if (b.rem < a.rem) return -1;
+      return a.index - b.index;
+    });
+    let r = 0;
+    while (leftover > 0n) {
+      floors[remainders[r % count].index] += 1n;
+      leftover -= 1n;
+      r++;
+    }
+    return floors;
+  }
+
+  // Standard Levenshtein edit distance for "Did you mean ...?" suggestions.
+  function levenshtein(a, b) {
+    const s = normKey(a);
+    const t = normKey(b);
+    const m = s.length;
+    const n = t.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    const prev = new Array(n + 1);
+    const curr = new Array(n + 1);
+    for (let j = 0; j <= n; j++) prev[j] = j;
+    for (let i = 1; i <= m; i++) {
+      curr[0] = i;
+      for (let j = 1; j <= n; j++) {
+        const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+        curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      }
+      for (let j = 0; j <= n; j++) prev[j] = curr[j];
+    }
+    return prev[n];
+  }
+
+  function suggestClosest(word, candidates) {
+    if (!candidates || candidates.length === 0) return null;
+    const target = normKey(word);
+    let best = null;
+    let bestDist = Infinity;
+    for (const c of candidates) {
+      const ck = normKey(c);
+      if (ck === target) continue;
+      const d = levenshtein(target, ck);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    const maxAllowed = target.length <= 3 ? 1 : (target.length <= 6 ? 2 : 3);
+    return bestDist <= maxAllowed ? best : null;
+  }
+
+  function makeDiag(severity, stage, line, column, endColumn, message, hint) {
+    const col = Math.max(1, column || 1);
+    const endCol = Math.max(col + 1, endColumn || col + 1);
+    const fullHint = hint ? ` ${hint}` : '';
+    return {
+      severity,
+      stage,
+      line: Math.max(1, line || 1),
+      column: col,
+      endColumn: endCol,
+      message,
+      hint: hint || '',
+      formatted: `Line ${line}, column ${col}: ${message}${fullHint}`
+    };
+  }
+
+  function safeStorageGet(key) {
+    try { return window.localStorage.getItem(key); } catch (_) { return null; }
+  }
+  function safeStorageSet(key, val) {
+    try { window.localStorage.setItem(key, val); } catch (_) { /* storage blocked */ }
+  }
+
+  /* ===== 2. LEXER ===== */
+  // Produces tokens with { type, value, raw, line, column, endColumn, offset }.
+  // Token types: KEYWORD, IDENT, NUMBER, PERCENT, STRING, COMMA, COLON, EQUALS, NEWLINE, COMMENT, EOF.
+
+  const RE_IDENT_START = /[\p{L}\p{M}_]/u;
+  const RE_IDENT_CONT = /[\p{L}\p{M}\p{N}_]/u;
+
+  function lex(source) {
+    const text = String(source || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const tokens = [];
+    const diagnostics = [];
+    let i = 0;
+    let line = 1;
+    let col = 1;
+
+    function push(type, value, raw, startLine, startCol, startOffset, endCol) {
+      tokens.push({
+        type,
+        value,
+        raw: raw !== undefined ? raw : value,
+        line: startLine,
+        column: startCol,
+        endColumn: endCol !== undefined ? endCol : startCol + String(raw !== undefined ? raw : value).length,
+        offset: startOffset
+      });
+    }
+
+    while (i < text.length) {
+      const ch = text[i];
+
+      // Horizontal whitespace
+      if (ch === ' ' || ch === '\t' || ch === '\u00A0') {
+        i++;
+        col++;
+        continue;
+      }
+
+      // Newline
+      if (ch === '\n') {
+        push('NEWLINE', '\\n', '\n', line, col, i, col + 1);
+        i++;
+        line++;
+        col = 1;
+        continue;
+      }
+
+      // Comment (# to end of line)
+      if (ch === '#') {
+        const startOffset = i;
+        const startCol = col;
+        let end = i;
+        while (end < text.length && text[end] !== '\n') end++;
+        const raw = text.slice(i, end);
+        push('COMMENT', raw, raw, line, startCol, startOffset, startCol + raw.length);
+        i = end;
+        col += raw.length;
+        continue;
+      }
+
+      // Single-character punctuation
+      if (ch === ',') { push('COMMA', ',', ',', line, col, i, col + 1); i++; col++; continue; }
+      if (ch === ':') { push('COLON', ':', ':', line, col, i, col + 1); i++; col++; continue; }
+      if (ch === '=') { push('EQUALS', '=', '=', line, col, i, col + 1); i++; col++; continue; }
+
+      // String literal ("...")
+      if (ch === '"') {
+        const startOffset = i;
+        const startCol = col;
+        const startLine = line;
+        i++;
+        col++;
+        let val = '';
+        let closed = false;
+        while (i < text.length) {
+          const c = text[i];
+          if (c === '\n') break;
+          if (c === '\\' && i + 1 < text.length && text[i + 1] !== '\n') {
+            const nxt = text[i + 1];
+            if (nxt === 'n') val += '\n';
+            else if (nxt === '"') val += '"';
+            else if (nxt === '\\') val += '\\';
+            else val += nxt;
+            i += 2;
+            col += 2;
+            continue;
+          }
+          if (c === '"') {
+            i++;
+            col++;
+            closed = true;
+            break;
+          }
+          val += c;
+          i++;
+          col++;
+        }
+        const raw = text.slice(startOffset, i);
+        if (!closed) {
+          diagnostics.push(makeDiag('error', 'lex', startLine, startCol, col, 'Unterminated quoted string.', 'Add a closing " at the end of the text.'));
+        }
+        push('STRING', val, raw, startLine, startCol, startOffset, col);
+        continue;
+      }
+
+      // Number or Percent (supports optional leading minus when followed by digit)
+      const isNegNum = ch === '-' && i + 1 < text.length && /[0-9]/.test(text[i + 1]);
+      if (/[0-9]/.test(ch) || isNegNum) {
+        const startOffset = i;
+        const startCol = col;
+        if (isNegNum) { i++; col++; }
+        while (i < text.length && /[0-9]/.test(text[i])) { i++; col++; }
+        if (i < text.length && text[i] === '.' && i + 1 < text.length && /[0-9]/.test(text[i + 1])) {
+          i++; col++;
+          while (i < text.length && /[0-9]/.test(text[i])) { i++; col++; }
+        }
+        const numRaw = text.slice(startOffset, i);
+        if (i < text.length && text[i] === '%') {
+          i++; col++;
+          push('PERCENT', numRaw, numRaw + '%', line, startCol, startOffset, col);
+        } else {
+          push('NUMBER', numRaw, numRaw, line, startCol, startOffset, col);
+        }
+        continue;
+      }
+
+      // Identifier or Keyword (Unicode-aware, including Urdu/Arabic combining marks)
+      if (RE_IDENT_START.test(ch)) {
+        const startOffset = i;
+        const startCol = col;
+        while (i < text.length && RE_IDENT_CONT.test(text[i])) { i++; col++; }
+        const raw = text.slice(startOffset, i);
+        const lower = raw.toLocaleLowerCase();
+        const type = KEYWORDS.has(lower) ? 'KEYWORD' : 'IDENT';
+        push(type, raw, raw, line, startCol, startOffset, col);
+        continue;
+      }
+
+      // Unknown character
+      diagnostics.push(makeDiag('error', 'lex', line, col, col + 1, `Unexpected character "${ch}".`, 'Remove it or wrap text in double quotes.'));
+      i++;
+      col++;
+    }
+
+    push('EOF', '', '', line, col, i, col);
+    return { tokens, diagnostics, normalizedSource: text };
+  }
+
+  /* ===== 3. PARSER ===== */
+  // Hand-written recursive-descent parser producing AST: Program -> statements[].
+  // Recovers at the next NEWLINE on error so multiple errors are reported in one pass.
+
+  function parse(tokens) {
+    const diagnostics = [];
+    const body = [];
+    let pos = 0;
+
+    function peek(offset) {
+      const idx = pos + (offset || 0);
+      return idx < tokens.length ? tokens[idx] : tokens[tokens.length - 1];
+    }
+
+    function isAtEnd() { return peek().type === 'EOF'; }
+
+    function advance() {
+      const t = peek();
+      if (!isAtEnd()) pos++;
+      return t;
+    }
+
+    function skipIgnored() {
+      while (peek().type === 'NEWLINE' || peek().type === 'COMMENT') advance();
+    }
+
+    function isKeyword(tok, word) {
+      return tok.type === 'KEYWORD' && tok.value.toLocaleLowerCase() === word;
+    }
+
+    function matchKeyword(word) {
+      if (isKeyword(peek(), word)) return advance();
+      return null;
+    }
+
+    function isNameToken(tok) {
+      return tok.type === 'IDENT';
+    }
+
+    function isLineEnd(tok) {
+      return tok.type === 'NEWLINE' || tok.type === 'COMMENT' || tok.type === 'EOF';
+    }
+
+    function recoverToNextLine() {
+      while (!isLineEnd(peek())) advance();
+      if (peek().type === 'COMMENT') advance();
+      if (peek().type === 'NEWLINE') advance();
+    }
+
+    function consumeTrailing(stmtName) {
+      if (peek().type === 'COMMENT') advance();
+      if (peek().type === 'NEWLINE') { advance(); return; }
+      if (peek().type === 'EOF') return;
+      const bad = peek();
+      diagnostics.push(makeDiag('error', 'parse', bad.line, bad.column, bad.endColumn,
+        `Unexpected "${bad.raw}" at end of ${stmtName} statement.`,
+        'SplitScript allows one statement per line.'));
+      recoverToNextLine();
+    }
+
+    function errTok(tok, message, hint) {
+      diagnostics.push(makeDiag('error', 'parse', tok.line, tok.column, tok.endColumn, message, hint));
+    }
+
+    function parseIdentList(contextLabel) {
+      const list = [];
+      if (!isNameToken(peek())) {
+        const t = peek();
+        errTok(t, `Expected a person's name in ${contextLabel}.`, 'Separate names with commas, e.g. ali, sara, bilal.');
+        return list;
+      }
+      while (true) {
+        if (!isNameToken(peek())) {
+          const t = peek();
+          errTok(t, `Expected a name after "," in ${contextLabel}.`);
+          break;
+        }
+        const tok = advance();
+        list.push({ type: 'Ident', name: tok.value, token: tok });
+        if (peek().type === 'COMMA') {
+          advance();
+          continue;
+        }
+        break;
+      }
+      return list;
+    }
+
+    function parseAllocationList(mode) {
+      const items = [];
+      if (!isNameToken(peek())) {
+        const t = peek();
+        errTok(t, `Expected "name:value" pairs after "split ${mode}".`, `Example: split ${mode} ali:${mode === 'shares' ? '2' : (mode === 'percent' ? '50' : '500')}, sara:${mode === 'shares' ? '1' : (mode === 'percent' ? '50' : '500')}`);
+        return items;
+      }
+      while (true) {
+        const nameTok = peek();
+        if (!isNameToken(nameTok)) {
+          errTok(nameTok, `Expected a member name in "${mode}" split.`);
+          break;
+        }
+        advance();
+        if (peek().type !== 'COLON') {
+          errTok(peek(), `Expected ":" after "${nameTok.value}" in "${mode}" split.`, `Write "${nameTok.value}:<value>".`);
+          break;
+        }
+        advance();
+        const valTok = peek();
+        if (valTok.type === 'NUMBER' || (mode === 'percent' && valTok.type === 'PERCENT')) {
+          advance();
+        } else {
+          errTok(valTok, `Expected a number for "${nameTok.value}" in "${mode}" split.`);
+          break;
+        }
+        items.push({
+          type: 'Allocation',
+          person: nameTok.value,
+          personToken: nameTok,
+          value: valTok.value,
+          valueToken: valTok
+        });
+        if (peek().type === 'COMMA') {
+          advance();
+          continue;
+        }
+        break;
+      }
+      return items;
+    }
+
+    function parseCurrency() {
+      const start = advance();
+      const tok = peek();
+      if (tok.type !== 'IDENT' && tok.type !== 'STRING') {
+        errTok(tok, 'Expected a 3-letter currency code after "currency".', 'Example: currency PKR');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      consumeTrailing('currency');
+      return {
+        type: 'CurrencyStmt',
+        code: tok.value.toUpperCase(),
+        codeToken: tok,
+        span: { line: start.line, column: start.column, endColumn: tok.endColumn }
+      };
+    }
+
+    function parseGroup() {
+      const start = advance();
+      const nameTok = peek();
+      if (!isNameToken(nameTok)) {
+        errTok(nameTok, 'Expected a group name after "group".', 'Example: group Trip = ali, sara, bilal');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      if (peek().type !== 'EQUALS') {
+        errTok(peek(), `Expected "=" after group name "${nameTok.value}".`, `Example: group ${nameTok.value} = ali, sara, bilal`);
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      const members = parseIdentList(`group ${nameTok.value}`);
+      if (members.length === 0) {
+        recoverToNextLine();
+        return null;
+      }
+      const endCol = members[members.length - 1].token.endColumn;
+      consumeTrailing('group');
+      return {
+        type: 'GroupStmt',
+        name: nameTok.value,
+        nameToken: nameTok,
+        members,
+        span: { line: start.line, column: start.column, endColumn: endCol }
+      };
+    }
+
+    function parseAccount() {
+      const start = advance();
+      const personTok = peek();
+      if (!isNameToken(personTok)) {
+        errTok(personTok, 'Expected a person name after "account".', 'Example: account sara "JazzCash 0300-0000000"');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      const detailsTok = peek();
+      if (detailsTok.type !== 'STRING') {
+        errTok(detailsTok, `Expected payment details in double quotes after "account ${personTok.value}".`, 'Example: account sara "JazzCash 0300-0000000"');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      consumeTrailing('account');
+      return {
+        type: 'AccountStmt',
+        person: personTok.value,
+        personToken: personTok,
+        details: detailsTok.value,
+        detailsToken: detailsTok,
+        span: { line: start.line, column: start.column, endColumn: detailsTok.endColumn }
+      };
+    }
+
+    function parseExpense() {
+      const start = advance();
+      const labelTok = peek();
+      if (labelTok.type !== 'IDENT' && labelTok.type !== 'STRING' && labelTok.type !== 'KEYWORD') {
+        errTok(labelTok, 'Expected an expense label after "expense".', 'Example: expense Dinner 4500 paid by ali split equally');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+
+      const amountTok = peek();
+      if (amountTok.type !== 'NUMBER') {
+        errTok(amountTok, `Expected an amount after "${labelTok.value}".`, 'Example: expense Dinner 4500 paid by ali split equally');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+
+      if (!matchKeyword('paid') || !matchKeyword('by')) {
+        errTok(peek(), 'Expected "paid by <person>" in expense statement.', 'Example: paid by ali');
+        recoverToNextLine();
+        return null;
+      }
+
+      const payerTok = peek();
+      if (!isNameToken(payerTok)) {
+        errTok(payerTok, 'Expected payer name after "paid by".');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+
+      let group = null;
+      let groupToken = null;
+      if (matchKeyword('in')) {
+        const gTok = peek();
+        if (!isNameToken(gTok)) {
+          errTok(gTok, 'Expected group name after "in".');
+          recoverToNextLine();
+          return null;
+        }
+        advance();
+        group = gTok.value;
+        groupToken = gTok;
+      }
+
+      if (!matchKeyword('split')) {
+        errTok(peek(), 'Expected "split <mode>" in expense statement.', 'Valid modes: split equally, split shares ..., split exact ..., split percent ...');
+        recoverToNextLine();
+        return null;
+      }
+
+      const modeTok = peek();
+      const modeWord = modeTok.type === 'KEYWORD' ? modeTok.value.toLocaleLowerCase() : '';
+      if (!['equally', 'shares', 'exact', 'percent'].includes(modeWord)) {
+        const hintMatch = suggestClosest(modeTok.raw || '', ['equally', 'shares', 'exact', 'percent']);
+        errTok(modeTok, `Unknown split mode "${modeTok.raw}".`, hintMatch ? `Did you mean "${hintMatch}"?` : 'Use equally, shares, exact, or percent.');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+
+      let splits = [];
+      if (modeWord !== 'equally') {
+        splits = parseAllocationList(modeWord);
+      }
+
+      let except = [];
+      let exceptToken = null;
+      let tax = null;
+      let taxToken = null;
+      let tip = null;
+      let tipToken = null;
+      let endCol = splits.length > 0 ? splits[splits.length - 1].valueToken.endColumn : modeTok.endColumn;
+
+      // Optional trailing clauses in any order: except ..., tax N%, tip N%
+      while (!isLineEnd(peek())) {
+        if (matchKeyword('except')) {
+          exceptToken = tokens[pos - 1];
+          const parsedExcept = parseIdentList('"except"');
+          except = except.concat(parsedExcept);
+          if (parsedExcept.length > 0) endCol = parsedExcept[parsedExcept.length - 1].token.endColumn;
+        } else if (matchKeyword('tax')) {
+          const tTok = peek();
+          if (tTok.type !== 'PERCENT' && tTok.type !== 'NUMBER') {
+            errTok(tTok, 'Expected a percentage after "tax".', 'Example: tax 10%');
+            recoverToNextLine();
+            return null;
+          }
+          advance();
+          tax = tTok.value;
+          taxToken = tTok;
+          endCol = tTok.endColumn;
+        } else if (matchKeyword('tip')) {
+          const tTok = peek();
+          if (tTok.type !== 'PERCENT' && tTok.type !== 'NUMBER') {
+            errTok(tTok, 'Expected a percentage after "tip".', 'Example: tip 5%');
+            recoverToNextLine();
+            return null;
+          }
+          advance();
+          tip = tTok.value;
+          tipToken = tTok;
+          endCol = tTok.endColumn;
+        } else {
+          break;
+        }
+      }
+
+      consumeTrailing('expense');
+      return {
+        type: 'ExpenseStmt',
+        label: labelTok.value,
+        labelToken: labelTok,
+        amount: amountTok.value,
+        amountToken: amountTok,
+        payer: payerTok.value,
+        payerToken: payerTok,
+        group,
+        groupToken,
+        mode: modeWord,
+        splits,
+        except,
+        exceptToken,
+        tax,
+        taxToken,
+        tip,
+        tipToken,
+        span: { line: start.line, column: start.column, endColumn: endCol }
+      };
+    }
+
+    function parsePayment() {
+      const start = advance();
+      const fromTok = peek();
+      if (!isNameToken(fromTok)) {
+        errTok(fromTok, 'Expected sender name after "payment".', 'Example: payment bilal pays sara 1000');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      if (!matchKeyword('pays')) {
+        errTok(peek(), 'Expected "pays" in payment statement.', 'Example: payment bilal pays sara 1000');
+        recoverToNextLine();
+        return null;
+      }
+      const toTok = peek();
+      if (!isNameToken(toTok)) {
+        errTok(toTok, 'Expected recipient name after "pays".');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      const amtTok = peek();
+      if (amtTok.type !== 'NUMBER') {
+        errTok(amtTok, 'Expected payment amount.', 'Example: payment bilal pays sara 1000');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      let group = null;
+      let groupToken = null;
+      let endCol = amtTok.endColumn;
+      if (matchKeyword('in')) {
+        const gTok = peek();
+        if (!isNameToken(gTok)) {
+          errTok(gTok, 'Expected group name after "in".');
+          recoverToNextLine();
+          return null;
+        }
+        advance();
+        group = gTok.value;
+        groupToken = gTok;
+        endCol = gTok.endColumn;
+      }
+      consumeTrailing('payment');
+      return {
+        type: 'PaymentStmt',
+        from: fromTok.value,
+        fromToken: fromTok,
+        to: toTok.value,
+        toToken: toTok,
+        amount: amtTok.value,
+        amountToken: amtTok,
+        group,
+        groupToken,
+        span: { line: start.line, column: start.column, endColumn: endCol }
+      };
+    }
+
+    function parseSettle() {
+      const start = advance();
+      consumeTrailing('settle');
+      return {
+        type: 'SettleStmt',
+        span: { line: start.line, column: start.column, endColumn: start.endColumn }
+      };
+    }
+
+    function parseRemind() {
+      const start = advance();
+      const whoTok = peek();
+      const isAll = isKeyword(whoTok, 'all');
+      if (!isAll && !isNameToken(whoTok)) {
+        errTok(whoTok, 'Expected a person name or "all" after "remind".', 'Example: remind all every 3 days');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      if (!matchKeyword('every')) {
+        errTok(peek(), 'Expected "every <N> days" in remind statement.', 'Example: remind bilal every 2 days');
+        recoverToNextLine();
+        return null;
+      }
+      const intTok = peek();
+      if (intTok.type !== 'NUMBER') {
+        errTok(intTok, 'Expected number of days after "every".', 'Example: remind all every 3 days');
+        recoverToNextLine();
+        return null;
+      }
+      advance();
+      let endCol = intTok.endColumn;
+      if (matchKeyword('days') || matchKeyword('day')) {
+        endCol = tokens[pos - 1].endColumn;
+      } else {
+        errTok(peek(), 'Expected "days" after interval number.', 'Example: remind all every 3 days');
+        recoverToNextLine();
+        return null;
+      }
+      consumeTrailing('remind');
+      return {
+        type: 'RemindStmt',
+        who: whoTok.value,
+        whoToken: whoTok,
+        isAll,
+        interval: intTok.value,
+        intervalToken: intTok,
+        span: { line: start.line, column: start.column, endColumn: endCol }
+      };
+    }
+
+    while (!isAtEnd()) {
+      skipIgnored();
+      if (isAtEnd()) break;
+      const tok = peek();
+      if (tok.type === 'KEYWORD') {
+        const kw = tok.value.toLocaleLowerCase();
+        let stmt = null;
+        if (kw === 'currency') stmt = parseCurrency();
+        else if (kw === 'group') stmt = parseGroup();
+        else if (kw === 'account') stmt = parseAccount();
+        else if (kw === 'expense') stmt = parseExpense();
+        else if (kw === 'payment') stmt = parsePayment();
+        else if (kw === 'settle') stmt = parseSettle();
+        else if (kw === 'remind') stmt = parseRemind();
+        else {
+          errTok(tok, `Unexpected keyword "${tok.raw}" at start of statement.`, 'Statements begin with: currency, group, account, expense, payment, settle, or remind.');
+          recoverToNextLine();
+        }
+        if (stmt) body.push(stmt);
+      } else {
+        const suggestion = suggestClosest(tok.raw, ['currency', 'group', 'account', 'expense', 'payment', 'settle', 'remind']);
+        errTok(tok, `Unknown statement starting with "${tok.raw}".`, suggestion ? `Did you mean "${suggestion}"?` : 'Start a line with # for comments or a valid keyword.');
+        recoverToNextLine();
+      }
+    }
+
+    return { ast: { type: 'Program', body }, diagnostics };
+  }
+
+  /* ===== 4. SEMANTIC ANALYSER ===== */
+  // Validates groups, members, split sums, percentages, except rules, amounts, currencies, and reminders.
+
+  function analyse(ast) {
+    const diagnostics = [];
+    const groupsByKey = new Map();
+    const allPeople = new Map(); // canonicalKey -> displayName
+    let activeGroupKey = null;
+    let currency = 'PKR';
+    let hasExplicitSettle = false;
+    const validStatements = [];
+
+    function pushDiag(sev, tok, msg, hint) {
+      diagnostics.push(makeDiag(sev, 'semantic', tok.line, tok.column, tok.endColumn, msg, hint));
+    }
+
+    function memberHint(name, group) {
+      const names = group.members.map(m => m.display);
+      const match = suggestClosest(name, names);
+      if (match) return `Did you mean "${match}"?`;
+      return `Add "${name}" to group ${group.name}?`;
+    }
+
+    for (const stmt of ast.body) {
+      if (stmt.type === 'CurrencyStmt') {
+        if (!/^[A-Za-z]{3}$/.test(stmt.code)) {
+          pushDiag('error', stmt.codeToken, `Invalid currency format "${stmt.code}".`, 'Use a 3-letter ISO code such as PKR, USD, EUR, or GBP.');
+        } else {
+          currency = stmt.code.toUpperCase();
+          if (!KNOWN_CURRENCIES.has(currency)) {
+            const match = suggestClosest(currency, Array.from(KNOWN_CURRENCIES));
+            pushDiag('warning', stmt.codeToken, `Unrecognised currency code "${currency}".`, match ? `Did you mean "${match}"?` : 'It will still be displayed verbatim.');
+          }
+        }
+        validStatements.push(stmt);
+        continue;
+      }
+
+      if (stmt.type === 'GroupStmt') {
+        const gKey = normKey(stmt.name);
+        if (groupsByKey.has(gKey)) {
+          pushDiag('error', stmt.nameToken, `Duplicate group "${stmt.name}".`, 'Choose a unique name for each group.');
+          continue;
+        }
+        const memberSet = new Set();
+        const members = [];
+        let hasDup = false;
+        for (const m of stmt.members) {
+          const mk = normKey(m.name);
+          if (memberSet.has(mk)) {
+            pushDiag('error', m.token, `Duplicate member "${m.name}" in group ${stmt.name}.`, 'List each member only once.');
+            hasDup = true;
+            continue;
+          }
+          memberSet.add(mk);
+          members.push({ key: mk, display: m.name });
+          if (!allPeople.has(mk)) allPeople.set(mk, m.name);
+        }
+        if (members.length === 0 || hasDup && members.length === 0) continue;
+        groupsByKey.set(gKey, { key: gKey, name: stmt.name, members, memberSet });
+        activeGroupKey = gKey;
+        validStatements.push({ ...stmt, groupKey: gKey });
+        continue;
+      }
+
+      if (stmt.type === 'AccountStmt') {
+        validStatements.push(stmt);
+        continue;
+      }
+
+      if (stmt.type === 'ExpenseStmt') {
+        let targetGroup = null;
+        if (stmt.group) {
+          const gk = normKey(stmt.group);
+          if (!groupsByKey.has(gk)) {
+            const groupNames = Array.from(groupsByKey.values()).map(g => g.name);
+            const match = suggestClosest(stmt.group, groupNames);
+            pushDiag('error', stmt.groupToken, `Unknown group "${stmt.group}".`, match ? `Did you mean "${match}"?` : (groupNames.length ? `Declared groups: ${groupNames.join(', ')}.` : 'Declare a group first with "group Name = a, b".'));
+            continue;
+          }
+          targetGroup = groupsByKey.get(gk);
+        } else if (activeGroupKey && groupsByKey.has(activeGroupKey)) {
+          targetGroup = groupsByKey.get(activeGroupKey);
+        } else {
+          pushDiag('error', stmt.labelToken, 'No active group for this expense.', 'Declare a group first, e.g. group Trip = ali, sara.');
+          continue;
+        }
+
+        let stmtOk = true;
+        const amtParsed = toPaisa(stmt.amount);
+        if (!amtParsed.ok) {
+          pushDiag('error', stmt.amountToken, `Amount "${stmt.amount}" has more than 2 decimal places.`, 'Use at most 2 decimals (e.g. 1250.50).');
+          stmtOk = false;
+        } else if (amtParsed.value <= 0n) {
+          pushDiag('error', stmt.amountToken, `Expense amount must be greater than zero (got ${stmt.amount}).`, 'Enter a positive number.');
+          stmtOk = false;
+        }
+
+        let taxPaisa = 0n;
+        let tipPaisa = 0n;
+        if (stmt.tax !== null) {
+          const td = parseDecimal(stmt.tax);
+          if (td.digits < 0n) {
+            pushDiag('error', stmt.taxToken, `Tax cannot be negative (got ${stmt.tax}%).`);
+            stmtOk = false;
+          } else if (amtParsed.ok && amtParsed.value > 0n) {
+            taxPaisa = computePercentOfPaisa(amtParsed.value, stmt.tax);
+          }
+        }
+        if (stmt.tip !== null) {
+          const td = parseDecimal(stmt.tip);
+          if (td.digits < 0n) {
+            pushDiag('error', stmt.tipToken, `Tip cannot be negative (got ${stmt.tip}%).`);
+            stmtOk = false;
+          } else if (amtParsed.ok && amtParsed.value > 0n) {
+            tipPaisa = computePercentOfPaisa(amtParsed.value, stmt.tip);
+          }
+        }
+        const totalPaisa = amtParsed.ok ? amtParsed.value + taxPaisa + tipPaisa : 0n;
+
+        // Payer not in group -> warn only (per spec), still track in group balance sheet.
+        const payerKey = normKey(stmt.payer);
+        if (!targetGroup.memberSet.has(payerKey)) {
+          const match = suggestClosest(stmt.payer, targetGroup.members.map(m => m.display));
+          pushDiag('warning', stmt.payerToken,
+            `"${stmt.payer}" is not a member of group ${targetGroup.name}. Their payment will still be tracked.`,
+            match ? `Did you mean "${match}"?` : `Members: ${targetGroup.members.map(m => m.display).join(', ')}.`);
+        }
+
+        // except clause rules
+        const exceptKeys = new Set();
+        if (stmt.except.length > 0) {
+          if (stmt.mode !== 'equally') {
+            pushDiag('error', stmt.exceptToken || stmt.except[0].token,
+              `"except" can only be used with "split equally", not "split ${stmt.mode}".`,
+              'Remove "except" and list only the people participating in the split.');
+            stmtOk = false;
+          } else {
+            for (const ex of stmt.except) {
+              const ek = normKey(ex.name);
+              if (!targetGroup.memberSet.has(ek)) {
+                pushDiag('error', ex.token,
+                  `"${ex.name}" is not a member of group ${targetGroup.name}. Members: ${targetGroup.members.map(m => m.display).join(', ')}.`,
+                  memberHint(ex.name, targetGroup));
+                stmtOk = false;
+              } else {
+                exceptKeys.add(ek);
+              }
+            }
+            const remaining = targetGroup.members.filter(m => !exceptKeys.has(m.key));
+            if (remaining.length === 0) {
+              pushDiag('error', stmt.exceptToken || stmt.except[0].token,
+                `"except" removed everyone from group ${targetGroup.name}.`,
+                'At least one person must remain to share the expense.');
+              stmtOk = false;
+            }
+          }
+        }
+
+        // Mode-specific validation for shares / exact / percent
+        if (stmt.mode !== 'equally') {
+          if (stmt.splits.length === 0) {
+            stmtOk = false;
+          }
+          const seen = new Set();
+          for (const sp of stmt.splits) {
+            const pk = normKey(sp.person);
+            if (!targetGroup.memberSet.has(pk)) {
+              pushDiag('error', sp.personToken,
+                `"${sp.person}" is not a member of group ${targetGroup.name}. Members: ${targetGroup.members.map(m => m.display).join(', ')}.`,
+                memberHint(sp.person, targetGroup));
+              stmtOk = false;
+            }
+            if (seen.has(pk)) {
+              pushDiag('error', sp.personToken, `"${sp.person}" is listed more than once in this split.`, 'Combine their entries into one.');
+              stmtOk = false;
+            }
+            seen.add(pk);
+          }
+
+          if (stmt.mode === 'shares') {
+            for (const sp of stmt.splits) {
+              const d = parseDecimal(sp.value);
+              if (d.digits <= 0n) {
+                pushDiag('error', sp.valueToken, `Share weight for "${sp.person}" must be positive (got ${sp.value}).`);
+                stmtOk = false;
+              }
+            }
+          }
+
+          if (stmt.mode === 'exact') {
+            let sumExact = 0n;
+            let allExactValid = true;
+            for (const sp of stmt.splits) {
+              const p = toPaisa(sp.value);
+              if (!p.ok) {
+                pushDiag('error', sp.valueToken, `Exact amount "${sp.value}" for "${sp.person}" has more than 2 decimal places.`);
+                allExactValid = false; stmtOk = false;
+              } else if (p.value < 0n) {
+                pushDiag('error', sp.valueToken, `Exact amount for "${sp.person}" cannot be negative (got ${sp.value}).`);
+                allExactValid = false; stmtOk = false;
+              } else {
+                sumExact += p.value;
+              }
+            }
+            if (allExactValid && amtParsed.ok && amtParsed.value > 0n && sumExact !== totalPaisa) {
+              const diff = sumExact - totalPaisa;
+              const taxNote = (taxPaisa > 0n || tipPaisa > 0n) && sumExact === amtParsed.value
+                ? ' Note: tax and tip are included in the expense total.'
+                : '';
+              pushDiag('error', stmt.amountToken,
+                `Exact amounts sum to ${formatPaisa(sumExact)}, expected ${formatPaisa(totalPaisa)} (difference: ${formatPaisa(diff, { showPlus: true })}).${taxNote}`,
+                'Adjust the exact amounts so they match the total.');
+              stmtOk = false;
+            }
+          }
+
+          if (stmt.mode === 'percent') {
+            let maxScale = 0;
+            let allPctValid = true;
+            const parsedPcts = stmt.splits.map(sp => {
+              const d = parseDecimal(sp.value);
+              if (d.digits < 0n) {
+                pushDiag('error', sp.valueToken, `Percentage for "${sp.person}" cannot be negative (got ${sp.value}%).`);
+                allPctValid = false; stmtOk = false;
+              }
+              if (d.scale > maxScale) maxScale = d.scale;
+              return d;
+            });
+            if (allPctValid && stmt.splits.length > 0) {
+              let sumScaled = 0n;
+              for (const d of parsedPcts) sumScaled += d.digits * pow10(maxScale - d.scale);
+              const hundredScaled = 100n * pow10(maxScale);
+              if (sumScaled !== hundredScaled) {
+                const actualStr = formatDecimalValue(sumScaled, maxScale);
+                const diffStr = formatDecimalValue(sumScaled - hundredScaled, maxScale);
+                pushDiag('error', stmt.splits[0].valueToken,
+                  `Percentages total ${actualStr}%, expected 100% (difference: ${sumScaled > hundredScaled ? '+' : ''}${diffStr}%).`,
+                  'Adjust percentages so they add up to exactly 100.');
+                stmtOk = false;
+              }
+            }
+          }
+        }
+
+        if (stmtOk) {
+          validStatements.push({
+            ...stmt,
+            groupKey: targetGroup.key,
+            basePaisa: amtParsed.value,
+            taxPaisa,
+            tipPaisa,
+            totalPaisa,
+            exceptKeys: Array.from(exceptKeys)
+          });
+        }
+        continue;
+      }
+
+      if (stmt.type === 'PaymentStmt') {
+        let targetGroup = null;
+        if (stmt.group) {
+          const gk = normKey(stmt.group);
+          if (!groupsByKey.has(gk)) {
+            const names = Array.from(groupsByKey.values()).map(g => g.name);
+            const match = suggestClosest(stmt.group, names);
+            pushDiag('error', stmt.groupToken, `Unknown group "${stmt.group}".`, match ? `Did you mean "${match}"?` : '');
+            continue;
+          }
+          targetGroup = groupsByKey.get(gk);
+        } else if (activeGroupKey && groupsByKey.has(activeGroupKey)) {
+          targetGroup = groupsByKey.get(activeGroupKey);
+        } else {
+          pushDiag('error', stmt.fromToken, 'No active group for this payment.', 'Declare a group before recording payments.');
+          continue;
+        }
+
+        let stmtOk = true;
+        const fk = normKey(stmt.from);
+        const tk = normKey(stmt.to);
+        if (!targetGroup.memberSet.has(fk)) {
+          pushDiag('error', stmt.fromToken,
+            `"${stmt.from}" is not a member of group ${targetGroup.name}. Members: ${targetGroup.members.map(m => m.display).join(', ')}.`,
+            memberHint(stmt.from, targetGroup));
+          stmtOk = false;
+        }
+        if (!targetGroup.memberSet.has(tk)) {
+          pushDiag('error', stmt.toToken,
+            `"${stmt.to}" is not a member of group ${targetGroup.name}. Members: ${targetGroup.members.map(m => m.display).join(', ')}.`,
+            memberHint(stmt.to, targetGroup));
+          stmtOk = false;
+        }
+        if (fk === tk) {
+          pushDiag('warning', stmt.toToken, `"${stmt.from}" is paying themselves; this has no effect on balances.`);
+        }
+        const amt = toPaisa(stmt.amount);
+        if (!amt.ok) {
+          pushDiag('error', stmt.amountToken, `Payment amount "${stmt.amount}" has more than 2 decimal places.`);
+          stmtOk = false;
+        } else if (amt.value <= 0n) {
+          pushDiag('error', stmt.amountToken, `Payment amount must be greater than zero (got ${stmt.amount}).`);
+          stmtOk = false;
+        }
+        if (stmtOk) {
+          validStatements.push({ ...stmt, groupKey: targetGroup.key, amountPaisa: amt.value });
+        }
+        continue;
+      }
+
+      if (stmt.type === 'SettleStmt') {
+        hasExplicitSettle = true;
+        validStatements.push(stmt);
+        continue;
+      }
+
+      if (stmt.type === 'RemindStmt') {
+        const iv = parseDecimal(stmt.interval);
+        if (iv.scale !== 0 || iv.digits <= 0n) {
+          pushDiag('error', stmt.intervalToken, `Reminder interval must be a positive whole number of days (got ${stmt.interval}).`, 'Example: remind all every 3 days');
+          continue;
+        }
+        if (!stmt.isAll) {
+          const wk = normKey(stmt.who);
+          if (!allPeople.has(wk)) {
+            const names = Array.from(allPeople.values());
+            const match = suggestClosest(stmt.who, names);
+            pushDiag('error', stmt.whoToken, `Unknown person "${stmt.who}" in remind statement.`, match ? `Did you mean "${match}"?` : (names.length ? `Known people: ${names.join(', ')}.` : 'Declare a group first.'));
+            continue;
+          }
+        }
+        validStatements.push({ ...stmt, intervalDays: Number(iv.digits) });
+      }
+    }
+
+    // Second pass: warn if an account was declared for someone not in any group.
+    for (const stmt of validStatements) {
+      if (stmt.type === 'AccountStmt') {
+        const pk = normKey(stmt.person);
+        if (allPeople.size > 0 && !allPeople.has(pk)) {
+          const match = suggestClosest(stmt.person, Array.from(allPeople.values()));
+          pushDiag('warning', stmt.personToken, `Account set for "${stmt.person}", who is not in any group.`, match ? `Did you mean "${match}"?` : '');
+        }
+      }
+    }
+
+    return {
+      currency,
+      groups: Array.from(groupsByKey.values()),
+      allPeople,
+      hasExplicitSettle,
+      validStatements,
+      diagnostics
+    };
+  }
+
+  /* ===== 5. INTERPRETER ===== */
+  // Executes valid statements per group using exact BigInt paisa arithmetic.
+
+  function interpret(analysis) {
+    const accounts = new Map(); // personKey -> { display, details }
+    const reminders = [];
+    const groupStates = new Map();
+
+    for (const g of analysis.groups) {
+      const members = new Map();
+      for (const m of g.members) {
+        members.set(m.key, { key: m.key, display: m.display, paid: 0n, owed: 0n, sent: 0n, received: 0n, net: 0n });
+      }
+      groupStates.set(g.key, {
+        key: g.key,
+        name: g.name,
+        members,
+        memberOrder: g.members.map(m => m.key),
+        expenses: [],
+        payments: [],
+        totalSpent: 0n,
+        rawIOUCount: 0
+      });
+    }
+
+    function ensurePerson(gs, key, display) {
+      if (!gs.members.has(key)) {
+        gs.members.set(key, { key, display, paid: 0n, owed: 0n, sent: 0n, received: 0n, net: 0n });
+        gs.memberOrder.push(key);
+      }
+      return gs.members.get(key);
+    }
+
+    for (const stmt of analysis.validStatements) {
+      if (stmt.type === 'AccountStmt') {
+        const pk = normKey(stmt.person);
+        accounts.set(pk, { display: stmt.person, details: stmt.details });
+        continue;
+      }
+
+      if (stmt.type === 'RemindStmt') {
+        reminders.push({
+          isAll: stmt.isAll,
+          whoKey: stmt.isAll ? null : normKey(stmt.who),
+          whoDisplay: stmt.who,
+          intervalDays: stmt.intervalDays
+        });
+        continue;
+      }
+
+      if (stmt.type === 'ExpenseStmt') {
+        const gs = groupStates.get(stmt.groupKey);
+        if (!gs) continue;
+        const payerKey = normKey(stmt.payer);
+        const payer = ensurePerson(gs, payerKey, stmt.payer);
+        payer.paid += stmt.totalPaisa;
+        gs.totalSpent += stmt.totalPaisa;
+
+        let participants = [];
+        let sharesPaisa = [];
+
+        if (stmt.mode === 'equally') {
+          const excluded = new Set(stmt.exceptKeys);
+          participants = gs.memberOrder
+            .filter(mk => analysis.groups.find(g => g.key === gs.key).memberSet.has(mk) && !excluded.has(mk))
+            .map(mk => ({ key: mk, display: gs.members.get(mk).display }));
+          sharesPaisa = distributeLargestRemainder(stmt.totalPaisa, participants.map(() => 1n));
+        } else if (stmt.mode === 'shares') {
+          let maxScale = 0;
+          const parsed = stmt.splits.map(sp => {
+            const d = parseDecimal(sp.value);
+            if (d.scale > maxScale) maxScale = d.scale;
+            return { sp, d };
+          });
+          participants = parsed.map(({ sp }) => ({ key: normKey(sp.person), display: gs.members.get(normKey(sp.person)).display }));
+          const weights = parsed.map(({ d }) => d.digits * pow10(maxScale - d.scale));
+          sharesPaisa = distributeLargestRemainder(stmt.totalPaisa, weights);
+        } else if (stmt.mode === 'percent') {
+          let maxScale = 0;
+          const parsed = stmt.splits.map(sp => {
+            const d = parseDecimal(sp.value);
+            if (d.scale > maxScale) maxScale = d.scale;
+            return { sp, d };
+          });
+          participants = parsed.map(({ sp }) => ({ key: normKey(sp.person), display: gs.members.get(normKey(sp.person)).display }));
+          const weights = parsed.map(({ d }) => d.digits * pow10(maxScale - d.scale));
+          sharesPaisa = distributeLargestRemainder(stmt.totalPaisa, weights);
+        } else if (stmt.mode === 'exact') {
+          participants = stmt.splits.map(sp => ({ key: normKey(sp.person), display: gs.members.get(normKey(sp.person)).display }));
+          sharesPaisa = stmt.splits.map(sp => toPaisa(sp.value).value);
+        }
+
+        const splitEntries = [];
+        for (let idx = 0; idx < participants.length; idx++) {
+          const p = participants[idx];
+          const amt = sharesPaisa[idx];
+          gs.members.get(p.key).owed += amt;
+          splitEntries.push({ key: p.key, display: p.display, amountPaisa: amt });
+          if (p.key !== payerKey && amt > 0n) {
+            gs.rawIOUCount++;
+          }
+        }
+
+        gs.expenses.push({
+          label: stmt.label,
+          groupKey: gs.key,
+          groupName: gs.name,
+          payerKey,
+          payerDisplay: payer.display,
+          basePaisa: stmt.basePaisa,
+          taxRate: stmt.tax,
+          tipRate: stmt.tip,
+          taxPaisa: stmt.taxPaisa,
+          tipPaisa: stmt.tipPaisa,
+          totalPaisa: stmt.totalPaisa,
+          mode: stmt.mode,
+          exceptNames: stmt.except.map(e => e.name),
+          splits: splitEntries,
+          line: stmt.span.line
+        });
+        continue;
+      }
+
+      if (stmt.type === 'PaymentStmt') {
+        const gs = groupStates.get(stmt.groupKey);
+        if (!gs) continue;
+        const fk = normKey(stmt.from);
+        const tk = normKey(stmt.to);
+        if (fk === tk) continue;
+        gs.members.get(fk).sent += stmt.amountPaisa;
+        gs.members.get(tk).received += stmt.amountPaisa;
+        gs.payments.push({
+          fromKey: fk,
+          fromDisplay: gs.members.get(fk).display,
+          toKey: tk,
+          toDisplay: gs.members.get(tk).display,
+          amountPaisa: stmt.amountPaisa,
+          groupKey: gs.key,
+          groupName: gs.name,
+          line: stmt.span.line
+        });
+      }
+    }
+
+    // Final net balance for each member: (paid + sent) - (owed + received).
+    // Strictly guaranteed to sum to 0n for every group.
+    const groups = [];
+    for (const gs of groupStates.values()) {
+      const balances = gs.memberOrder.map(mk => {
+        const m = gs.members.get(mk);
+        m.net = (m.paid + m.sent) - (m.owed + m.received);
+        return {
+          key: m.key,
+          display: m.display,
+          paidPaisa: m.paid,
+          owedPaisa: m.owed,
+          sentPaisa: m.sent,
+          receivedPaisa: m.received,
+          netPaisa: m.net
+        };
+      });
+      groups.push({
+        key: gs.key,
+        name: gs.name,
+        balances,
+        expenses: gs.expenses,
+        payments: gs.payments,
+        totalSpentPaisa: gs.totalSpent,
+        rawIOUCount: gs.rawIOUCount
+      });
+    }
+
+    return {
+      currency: analysis.currency,
+      hasExplicitSettle: analysis.hasExplicitSettle,
+      accounts,
+      reminders,
+      groups
+    };
+  }
+
+  /* ===== 6. SETTLEMENT OPTIMISER ===== */
+  // Greedy min-cash-flow: repeatedly match largest debtor with largest creditor.
+  // Exact minimum-transaction settlement is NP-hard (subset-sum reduction); greedy is near-optimal in practice.
+
+  function optimiseSettlement(group, accounts) {
+    const debtors = [];
+    const creditors = [];
+    for (const b of group.balances) {
+      if (b.netPaisa < 0n) debtors.push({ key: b.key, display: b.display, amount: -b.netPaisa });
+      else if (b.netPaisa > 0n) creditors.push({ key: b.key, display: b.display, amount: b.netPaisa });
+    }
+
+    const transfers = [];
+    while (debtors.length > 0 && creditors.length > 0) {
+      debtors.sort((a, b) => (b.amount > a.amount ? 1 : (b.amount < a.amount ? -1 : a.key.localeCompare(b.key))));
+      creditors.sort((a, b) => (b.amount > a.amount ? 1 : (b.amount < a.amount ? -1 : a.key.localeCompare(b.key))));
+      const d = debtors[0];
+      const c = creditors[0];
+      const pay = d.amount < c.amount ? d.amount : c.amount;
+      if (pay > 0n) {
+        const acct = accounts.get(c.key);
+        transfers.push({
+          id: `${group.key}:${d.key}->${c.key}:${pay.toString()}`,
+          groupKey: group.key,
+          groupName: group.name,
+          fromKey: d.key,
+          fromDisplay: d.display,
+          toKey: c.key,
+          toDisplay: c.display,
+          amountPaisa: pay,
+          toAccount: acct ? acct.details : null
+        });
+      }
+      d.amount -= pay;
+      c.amount -= pay;
+      if (d.amount === 0n) debtors.shift();
+      if (c.amount === 0n) creditors.shift();
+    }
+
+    return {
+      transfers,
+      rawCount: group.rawIOUCount,
+      optimisedCount: transfers.length
+    };
+  }
+
+  function compileSplitScript(source) {
+    const t0 = performance.now();
+    const lexRes = lex(source);
+    const t1 = performance.now();
+    const parseRes = parse(lexRes.tokens);
+    const t2 = performance.now();
+    const semRes = analyse(parseRes.ast);
+    const t3 = performance.now();
+    const interpRes = interpret(semRes);
+    const t4 = performance.now();
+
+    const settledGroups = interpRes.groups.map(g => {
+      const settlement = optimiseSettlement(g, interpRes.accounts);
+      return { ...g, settlement };
+    });
+    const t5 = performance.now();
+
+    const allDiagnostics = [
+      ...lexRes.diagnostics,
+      ...parseRes.diagnostics,
+      ...semRes.diagnostics
+    ].sort((a, b) => a.line - b.line || a.column - b.column);
+
+    const errors = allDiagnostics.filter(d => d.severity === 'error');
+    const warnings = allDiagnostics.filter(d => d.severity === 'warning');
+    const totalTransfers = settledGroups.reduce((n, g) => n + g.settlement.transfers.length, 0);
+    const totalEntries = settledGroups.reduce((n, g) => n + g.expenses.length + g.payments.length, 0);
+
+    return {
+      source,
+      currency: interpRes.currency,
+      hasExplicitSettle: interpRes.hasExplicitSettle,
+      accounts: interpRes.accounts,
+      reminders: interpRes.reminders,
+      groups: settledGroups,
+      tokens: lexRes.tokens,
+      ast: parseRes.ast,
+      diagnostics: allDiagnostics,
+      errors,
+      warnings,
+      timings: {
+        lex: t1 - t0,
+        parse: t2 - t1,
+        analyse: t3 - t2,
+        interpret: t4 - t3,
+        optimise: t5 - t4,
+        total: t5 - t0
+      },
+      counts: {
+        tokens: lexRes.tokens.filter(t => t.type !== 'NEWLINE' && t.type !== 'EOF').length,
+        statements: parseRes.ast.body.length,
+        diagnostics: allDiagnostics.length,
+        entries: totalEntries,
+        transfers: totalTransfers
+      }
+    };
+  }
+
+  /* ===== 7. TRANSPILERS / EXPORTERS ===== */
+  // Converts compiled output into JSON, RFC-4180 CSV, plain-text summary, and WhatsApp message.
+
+  function csvCell(val) {
+    const s = String(val === null || val === undefined ? '' : val);
+    if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function exportJSON(compiled, groups) {
+    const cur = compiled.currency;
+    const payload = {
+      currency: cur,
+      groups: groups.map(g => ({
+        name: g.name,
+        totalSpent: formatPaisaPlain(g.totalSpentPaisa),
+        rawIOUCount: g.settlement.rawCount,
+        settlementPayments: g.settlement.optimisedCount,
+        expenses: g.expenses.map(e => ({
+          label: e.label,
+          payer: e.payerDisplay,
+          base: formatPaisaPlain(e.basePaisa),
+          tax: formatPaisaPlain(e.taxPaisa),
+          tip: formatPaisaPlain(e.tipPaisa),
+          total: formatPaisaPlain(e.totalPaisa),
+          mode: e.mode,
+          splits: Object.fromEntries(e.splits.map(s => [s.display, formatPaisaPlain(s.amountPaisa)]))
+        })),
+        payments: g.payments.map(p => ({
+          from: p.fromDisplay,
+          to: p.toDisplay,
+          amount: formatPaisaPlain(p.amountPaisa)
+        })),
+        balances: g.balances.map(b => ({
+          person: b.display,
+          paid: formatPaisaPlain(b.paidPaisa),
+          owed: formatPaisaPlain(b.owedPaisa),
+          sent: formatPaisaPlain(b.sentPaisa),
+          received: formatPaisaPlain(b.receivedPaisa),
+          net: formatPaisaPlain(b.netPaisa)
+        })),
+        transfers: g.settlement.transfers.map(t => ({
+          from: t.fromDisplay,
+          to: t.toDisplay,
+          amount: formatPaisaPlain(t.amountPaisa),
+          account: t.toAccount || null
+        }))
+      }))
+    };
+    return JSON.stringify(payload, null, 2);
+  }
+
+  function exportCSV(compiled, groups) {
+    const rows = [['Section', 'Group', 'Label/From', 'Payer/To', 'Mode/Account', 'Currency', 'Base', 'Tax', 'Tip', 'Total/Net', 'Split Details']];
+    const cur = compiled.currency;
+    for (const g of groups) {
+      for (const e of g.expenses) {
+        const splitStr = e.splits.map(s => `${s.display}:${formatPaisaPlain(s.amountPaisa)}`).join('; ');
+        rows.push(['Expense', g.name, e.label, e.payerDisplay, e.mode, cur,
+          formatPaisaPlain(e.basePaisa), formatPaisaPlain(e.taxPaisa), formatPaisaPlain(e.tipPaisa),
+          formatPaisaPlain(e.totalPaisa), splitStr]);
+      }
+      for (const p of g.payments) {
+        rows.push(['Payment', g.name, p.fromDisplay, p.toDisplay, 'payment', cur, '', '', '', formatPaisaPlain(p.amountPaisa), '']);
+      }
+      for (const b of g.balances) {
+        rows.push(['Balance', g.name, b.display, '', b.netPaisa > 0n ? 'gets back' : (b.netPaisa < 0n ? 'owes' : 'settled'),
+          cur, formatPaisaPlain(b.paidPaisa), '', '', formatPaisaPlain(b.netPaisa), '']);
+      }
+      for (const t of g.settlement.transfers) {
+        rows.push(['Transfer', g.name, t.fromDisplay, t.toDisplay, t.toAccount || '', cur, '', '', '', formatPaisaPlain(t.amountPaisa), '']);
+      }
+    }
+    return rows.map(r => r.map(csvCell).join(',')).join('\n');
+  }
+
+  function exportText(compiled, groups) {
+    const cur = compiled.currency;
+    const lines = [`SplitScript Summary (${cur})`, '='.repeat(32)];
+    for (const g of groups) {
+      lines.push('');
+      lines.push(`Group: ${g.name}`);
+      lines.push(`Total spent: ${formatPaisa(g.totalSpentPaisa, { currency: cur })}`);
+      lines.push('');
+      lines.push('Balances:');
+      for (const b of g.balances) {
+        const status = b.netPaisa > 0n ? 'gets back' : (b.netPaisa < 0n ? 'owes' : 'settled');
+        lines.push(`  - ${prettyName(b.display)}: ${formatPaisa(b.netPaisa, { showPlus: true, currency: cur })} (${status})`);
+      }
+      lines.push('');
+      lines.push(`Settle up (${g.settlement.optimisedCount} payment${g.settlement.optimisedCount === 1 ? '' : 's'} instead of ${g.settlement.rawCount}):`);
+      if (g.settlement.transfers.length === 0) {
+        lines.push('  Everyone is already settled!');
+      } else {
+        for (const t of g.settlement.transfers) {
+          const acct = t.toAccount ? ` [${t.toAccount}]` : '';
+          lines.push(`  - ${prettyName(t.fromDisplay)} -> ${prettyName(t.toDisplay)}: ${formatPaisa(t.amountPaisa, { currency: cur })}${acct}`);
+        }
+      }
+    }
+    return lines.join('\n');
+  }
+
+  function exportWhatsApp(compiled, groups) {
+    const cur = compiled.currency;
+    const blocks = ['*SplitScript Settlement Summary*'];
+    for (const g of groups) {
+      blocks.push('');
+      blocks.push(`*${g.name}* — Total: ${formatPaisa(g.totalSpentPaisa, { currency: cur })}`);
+      if (g.settlement.transfers.length === 0) {
+        blocks.push('Everyone is settled up! Nothing to pay.');
+      } else {
+        blocks.push(`Transfers (${g.settlement.optimisedCount} instead of ${g.settlement.rawCount}):`);
+        for (const t of g.settlement.transfers) {
+          const acct = t.toAccount ? `\n  Pay via: ${t.toAccount}` : '';
+          blocks.push(`• ${prettyName(t.fromDisplay)} → ${prettyName(t.toDisplay)}: *${formatPaisa(t.amountPaisa, { currency: cur })}*${acct}`);
+        }
+      }
+    }
+    return blocks.join('\n');
+  }
+
+  /* ===== 8. MESSAGE GENERATOR ===== */
+  // Builds polite reminder messages with schedule lines for each debtor matching remind rules.
+
+  function buildScheduleLine(days) {
+    const list = [1, 2, 3, 4, 5].map(k => k * days);
+    return `Reminders on day ${list.join(', ')}... (every ${days} day${days === 1 ? '' : 's'})`;
+  }
+
+  function generateReminders(compiled, groups) {
+    const cur = compiled.currency;
+    const cards = [];
+    const rules = compiled.reminders;
+    const hasExplicitRules = rules.length > 0;
+
+    // Map each personKey -> effective interval (explicit person rule overrides "all").
+    function intervalFor(personKey) {
+      if (!hasExplicitRules) return 3;
+      let match = null;
+      for (const r of rules) {
+        if (r.isAll) match = r.intervalDays;
+        else if (r.whoKey === personKey) return r.intervalDays;
+      }
+      return match;
+    }
+
+    for (const g of groups) {
+      const transfersByDebtor = new Map();
+      for (const t of g.settlement.transfers) {
+        if (!transfersByDebtor.has(t.fromKey)) transfersByDebtor.set(t.fromKey, []);
+        transfersByDebtor.get(t.fromKey).push(t);
+      }
+
+      for (const [debtorKey, list] of transfersByDebtor.entries()) {
+        const interval = intervalFor(debtorKey);
+        if (interval === null) continue;
+        const name = prettyName(list[0].fromDisplay);
+        const total = list.reduce((acc, t) => acc + t.amountPaisa, 0n);
+        const lines = list.map(t => {
+          const acct = t.toAccount ? ` (${t.toAccount})` : '';
+          return `• ${formatPaisa(t.amountPaisa, { currency: cur })} to ${prettyName(t.toDisplay)}${acct}`;
+        });
+        const msg =
+          `Hi ${name}, just a friendly reminder for our ${g.name} expenses! ` +
+          `Whenever you get a chance, please send:\n${lines.join('\n')}\n` +
+          `No rush at all — thank you!`;
+
+        cards.push({
+          id: `${g.key}:${debtorKey}`,
+          groupName: g.name,
+          personKey: debtorKey,
+          personName: name,
+          totalPaisa: total,
+          intervalDays: interval,
+          schedule: buildScheduleLine(interval),
+          message: msg,
+          transferIds: list.map(t => t.id),
+          isDefault: !hasExplicitRules
+        });
+      }
+    }
+    return cards;
+  }
+
+  function makeSummarySentence(group, cur) {
+    if (group.expenses.length === 0 && group.payments.length === 0) {
+      return `No expenses recorded in ${group.name} yet.`;
+    }
+    const transfers = group.settlement.transfers;
+    if (transfers.length === 0) {
+      return `Everyone in ${group.name} is completely settled up.`;
+    }
+    const creditors = group.balances.filter(b => b.netPaisa > 0n);
+    const debtors = group.balances.filter(b => b.netPaisa < 0n);
+    if (creditors.length === 1) {
+      const c = creditors[0];
+      return `${prettyName(c.display)} should receive ${formatPaisa(c.netPaisa, { currency: cur })}. Everyone else pays ${prettyName(c.display)}.`;
+    }
+    if (debtors.length === 1) {
+      const d = debtors[0];
+      return `${prettyName(d.display)} owes ${formatPaisa(-d.netPaisa, { currency: cur })} in total across ${transfers.length} payment${transfers.length === 1 ? '' : 's'}.`;
+    }
+    const top = transfers[0];
+    return `${transfers.length} payment${transfers.length === 1 ? '' : 's'} settle ${group.name}. Largest transfer: ${prettyName(top.fromDisplay)} pays ${prettyName(top.toDisplay)} ${formatPaisa(top.amountPaisa, { currency: cur })}.`;
+  }
+
+  /* ===== 9. EXAMPLES & SELF-TESTS ===== */
+
+  const EXAMPLES = {
+    friendsTrip: {
+      name: 'Friends trip',
+      code:
+`# Friends trip to Murree
+currency PKR
+group Trip = ali, sara, bilal, hina
+account sara "JazzCash 0300-1234567"
+
+expense Dinner 4500 paid by ali split equally
+expense Hotel 12000 paid by sara split shares ali:2, sara:2, bilal:1, hina:1
+expense Taxi 1800 paid by bilal split equally except hina
+
+settle
+remind all every 3 days`
+    },
+    flatmates: {
+      name: 'Flatmates monthly rent and bills',
+      code:
+`# Monthly household expenses
+currency PKR
+group Flat = ayesha, hamza, zoya
+account ayesha "SadaPay 0321-5550192"
+account hamza "Easypaisa 0345-5550841"
+
+expense Rent 60000 paid by ayesha split shares ayesha:1.5, hamza:1, zoya:1
+expense Electricity 12500 paid by hamza split equally
+expense Internet 4200 paid by zoya split equally
+expense Groceries 9800 paid by ayesha split percent ayesha:40, hamza:35, zoya:25
+payment hamza pays ayesha 10000
+
+settle
+remind all every 5 days`
+    },
+    officeLunch: {
+      name: 'Office lunch with tax and tip',
+      code:
+`# Team lunch with sales tax and tip
+currency PKR
+group Office = omar, nadia, tariq, sana
+account omar "HBL IBAN PK36HABB00001234567890"
+
+expense Biryani 4800 paid by omar split equally tax 16% tip 10%
+expense Coffee 1200 paid by nadia split equally except tariq tip 5%
+expense Dessert 1500 paid by sana split equally
+
+settle
+remind tariq every 2 days`
+    },
+    unevenExact: {
+      name: 'Uneven split with exact amounts',
+      code:
+`# Exact itemised receipt split
+currency USD
+group Dinner = maya, dev, leo
+account maya "Venmo @maya-k"
+
+expense Steakhouse 185 paid by maya split exact maya:55, dev:72, leo:58
+expense Rideshare 35.50 paid by dev split equally
+payment leo pays maya 20
+
+settle
+remind all every 2 days`
+    },
+    errorDemo: {
+      name: 'Error demo',
+      code:
+`# Deliberate mistakes showing multi-error recovery
+currency PKR
+group Trip = ali, sara, bilal
+
+expense Dinner 1000 paid by ali split exact ali:400, sara:400
+expense Lunch 900 paid by sara split percent ali:40, sara:30, bilal:20
+expense Cab 600 paid by alii split equally except hina
+expense Snack 500 paid by bilal split shares ali:1, sara:1 except bilal
+expense Void 0 paid by ali split equally
+expense Solo 300 paid by ali split equally except ali, sara, bilal
+settle`
+    },
+    twoGroups: {
+      name: 'Two groups',
+      code:
+`# Multiple independent groups in one file
+currency PKR
+group Weekend = ali, sara, bilal
+account sara "JazzCash 0300-0000000"
+
+expense Petrol 6000 paid by sara split equally
+expense Chai 900 paid by ali split equally
+
+group Office = ali, sana, usman
+account usman "Meezan Bank 0201-0102938475"
+
+expense Pizza 4500 paid by usman split equally
+expense Cab 1200 paid by sara in Weekend split equally
+expense Supplies 2400 paid by ali in Office split percent ali:50, sana:25, usman:25
+
+settle
+remind all every 3 days`
+    }
+  };
+
+  function runSelfTests() {
+    const tests = [];
+    function check(name, fn) {
+      try {
+        const res = fn();
+        tests.push({ name, pass: Boolean(res.pass), detail: res.detail || '' });
+      } catch (err) {
+        tests.push({ name, pass: false, detail: `Threw error: ${err.message}` });
+      }
+    }
+
+    // 1. Friends trip exact balances and settlement
+    check('Friends trip balances & 3 settlement payments', () => {
+      const c = compileSplitScript(
+`group Trip = ali, sara, bilal, hina
+expense Dinner 4500 paid by ali split equally
+expense Hotel 12000 paid by sara split shares ali:2, sara:2, bilal:1, hina:1
+expense Taxi 1800 paid by bilal split equally except hina
+settle`);
+      const g = c.groups[0];
+      const bal = Object.fromEntries(g.balances.map(b => [b.key, b.netPaisa]));
+      const balOk = bal.ali === -122500n && bal.sara === 627500n && bal.bilal === -192500n && bal.hina === -312500n;
+      const tr = g.settlement.transfers;
+      const hasTransfer = (f, t, amt) => tr.some(x => x.fromKey === f && x.toKey === t && x.amountPaisa === amt);
+      const trOk = tr.length === 3 &&
+        hasTransfer('ali', 'sara', 122500n) &&
+        hasTransfer('bilal', 'sara', 192500n) &&
+        hasTransfer('hina', 'sara', 312500n);
+      return {
+        pass: c.errors.length === 0 && balOk && trOk && g.settlement.rawCount === 8,
+        detail: `Balances: ali ${formatPaisa(bal.ali)}, sara ${formatPaisa(bal.sara, { showPlus: true })}, bilal ${formatPaisa(bal.bilal)}, hina ${formatPaisa(bal.hina)} · ${tr.length} instead of ${g.settlement.rawCount}`
+      };
+    });
+
+    // 2. 1000 split equally among 3 people
+    check('1000 split equally among 3 sums to exactly 1,000.00', () => {
+      const c = compileSplitScript(
+`group G = a, b, c
+expense Split 1000 paid by a split equally`);
+      const sp = c.groups[0].expenses[0].splits.map(s => s.amountPaisa);
+      const sum = sp.reduce((x, y) => x + y, 0n);
+      return {
+        pass: sum === 100000n && sp[0] === 33334n && sp[1] === 33333n && sp[2] === 33333n,
+        detail: `Shares: ${sp.map(x => formatPaisa(x)).join(' / ')} (sum ${formatPaisa(sum)})`
+      };
+    });
+
+    // 3. Tax & tip additive calculation
+    check('1000 with tax 10% tip 5% totals 1,150.00', () => {
+      const c = compileSplitScript(
+`group G = a, b
+expense Meal 1000 paid by a split equally tax 10% tip 5%`);
+      const total = c.groups[0].expenses[0].totalPaisa;
+      return { pass: total === 115000n, detail: `Computed total: ${formatPaisa(total)}` };
+    });
+
+    // 4. Exact amounts mismatch reports expected vs actual
+    check('Exact amount mismatch reports expected vs actual', () => {
+      const c = compileSplitScript(
+`group G = a, b
+expense Meal 1000 paid by a split exact a:400, b:400`);
+      const msg = c.errors.map(e => e.message).join(' | ');
+      const pass = c.errors.length === 1 && msg.includes('800.00') && msg.includes('1,000.00');
+      return { pass, detail: msg };
+    });
+
+    // 5. Percentages not totalling 100
+    check('Percentages not totalling 100 produce an error', () => {
+      const c = compileSplitScript(
+`group G = a, b, c
+expense Gift 1000 paid by a split percent a:40, b:30, c:20`);
+      return { pass: c.errors.length === 1 && c.errors[0].message.includes('90%'), detail: c.errors[0]?.message || 'No error' };
+    });
+
+    // 6. except removing everyone
+    check('"except" removing everyone produces an error', () => {
+      const c = compileSplitScript(
+`group G = a, b
+expense Solo 500 paid by a split equally except a, b`);
+      return { pass: c.errors.length >= 1 && c.errors[0].message.toLowerCase().includes('everyone'), detail: c.errors[0]?.message || 'No error' };
+    });
+
+    // 7. Unknown person with "Did you mean"
+    check('Unknown person gives "Did you mean" suggestion', () => {
+      const c = compileSplitScript(
+`group G = ali, sara, bilal
+expense Cab 500 paid by ali split equally except sraa`);
+      const d = c.errors[0];
+      return { pass: Boolean(d && d.hint.includes('Did you mean "sara"')), detail: d ? d.formatted : 'No error' };
+    });
+
+    // 8. Payment reduces and fully clears debt
+    check('Payment reduces debt and can fully clear it', () => {
+      const c1 = compileSplitScript(
+`group G = ali, sara
+expense Lunch 1000 paid by sara split equally
+payment ali pays sara 200`);
+      const c2 = compileSplitScript(
+`group G = ali, sara
+expense Lunch 1000 paid by sara split equally
+payment ali pays sara 500`);
+      const b1 = c1.groups[0].balances.find(b => b.key === 'ali').netPaisa;
+      const b2 = c2.groups[0].balances.find(b => b.key === 'ali').netPaisa;
+      return {
+        pass: b1 === -30000n && b2 === 0n && c2.groups[0].settlement.transfers.length === 0,
+        detail: `After 200: ${formatPaisa(b1)} · After 500: ${formatPaisa(b2)} (0 transfers)`
+      };
+    });
+
+    // 9. Multiple errors reported in one run
+    check('Multiple errors in one program are all reported', () => {
+      const c = compileSplitScript(EXAMPLES.errorDemo.code);
+      return { pass: c.errors.length >= 5, detail: `Reported ${c.errors.length} errors across lines in one pass.` };
+    });
+
+    // 10. Sum of all net balances is always exactly 0
+    check('Sum of all net balances is always exactly 0', () => {
+      const c = compileSplitScript(
+`group G = a, b, c, d
+expense E1 100 paid by a split equally tax 7.5% tip 12.5%
+expense E2 333.33 paid by b split shares a:1, b:2, c:3
+expense E3 777.77 paid by c split percent a:33.33, b:33.33, c:33.34
+expense E4 50 paid by d split equally except b
+payment a pays b 12.34`);
+      const sum = c.groups[0].balances.reduce((acc, b) => acc + b.netPaisa, 0n);
+      return { pass: c.errors.length === 0 && sum === 0n, detail: `Total sum of balances: ${formatPaisa(sum)}` };
+    });
+
+    // 11. Case insensitivity
+    check('Case-insensitivity ("ALI" equals "ali")', () => {
+      const c = compileSplitScript(
+`GROUP Trip = ali, sara
+EXPENSE Tea 100 PAID BY ALI SPLIT EQUALLY
+PAYMENT SARA pays Ali 50`);
+      const b = c.groups[0].balances;
+      return { pass: c.errors.length === 0 && b.length === 2 && b.every(x => x.netPaisa === 0n), detail: 'Mixed-case keywords and names resolved identically.' };
+    });
+
+    // 12. Comments and blank lines ignored
+    check('Comments and blank lines are ignored', () => {
+      const c = compileSplitScript(
+`# Top comment
+
+group G = ali, sara # inline comment
+   # Indented comment
+
+expense Snacks 200 paid by ali split equally
+`);
+      return { pass: c.errors.length === 0 && c.groups[0].expenses.length === 1, detail: 'Zero errors; 1 expense interpreted.' };
+    });
+
+    // 13. except with non-equal mode errors
+    check('"except" with non-equal mode produces an error', () => {
+      const c = compileSplitScript(
+`group G = ali, sara, bilal
+expense E 300 paid by ali split shares ali:1, sara:1 except bilal`);
+      return { pass: c.errors.length === 1 && c.errors[0].message.includes('only be used with "split equally"'), detail: c.errors[0]?.message || 'No error' };
+    });
+
+    // 14. Unicode (Urdu) names and CRLF Windows line endings
+    check('Unicode Urdu names and Windows CRLF line endings', () => {
+      const c = compileSplitScript("currency PKR\r\ngroup سفر = علی, سارہ, بلال\r\nexpense کھانا 1000 paid by علی split equally\r\nsettle\r\n");
+      const g = c.groups[0];
+      const sum = g.balances.reduce((acc, b) => acc + b.netPaisa, 0n);
+      return { pass: c.errors.length === 0 && g.balances.length === 3 && sum === 0n, detail: `Parsed ${g.name} with ${g.balances.length} members; sum ${formatPaisa(sum)}` };
+    });
+
+    // 15. Very large amounts (BigInt precision)
+    check('Very large amounts stay exact with BigInt', () => {
+      const c = compileSplitScript(
+`group G = a, b, c
+expense Mega 999999999999.99 paid by a split equally`);
+      const sp = c.groups[0].expenses[0].splits.map(s => s.amountPaisa);
+      const sum = sp.reduce((x, y) => x + y, 0n);
+      return { pass: c.errors.length === 0 && sum === 99999999999999n, detail: `Exact sum: ${formatPaisa(sum)}` };
+    });
+
+    return tests;
+  }
+
+  /* ===== 10. UI ===== */
+
+  const DOCS_HTML = `
+    <h3>Statements Cheat Sheet</h3>
+    <div class="doc-item">
+      <strong>Currency</strong>
+      <p class="doc-desc">Optional currency code (defaults to PKR). Amounts display with thousands separators and 2 decimals.</p>
+      <div class="doc-code">currency USD</div>
+      <button type="button" class="btn btn-sm btn-soft" data-insert="currency USD">Insert</button>
+    </div>
+    <div class="doc-item">
+      <strong>Group</strong>
+      <p class="doc-desc">Declares a group and its members. The most recently declared group becomes the active group.</p>
+      <div class="doc-code">group Trip = ali, sara, bilal, hina</div>
+      <button type="button" class="btn btn-sm btn-soft" data-insert="group Trip = ali, sara, bilal, hina">Insert</button>
+    </div>
+    <div class="doc-item">
+      <strong>Account</strong>
+      <p class="doc-desc">Stores payment details (JazzCash, Easypaisa, IBAN, Venmo) shown on Settle Up cards and reminders.</p>
+      <div class="doc-code">account sara "JazzCash 0300-1234567"</div>
+      <button type="button" class="btn btn-sm btn-soft" data-insert='account sara "JazzCash 0300-1234567"'>Insert</button>
+    </div>
+    <div class="doc-item">
+      <strong>Expense (4 split modes + optional group, except, tax, tip)</strong>
+      <p class="doc-desc">Tax and tip are added on top of the base amount. <code>except</code> only applies to <code>split equally</code>.</p>
+      <div class="doc-code">expense Dinner 4500 paid by ali split equally
+expense Hotel 12000 paid by sara split shares ali:2, sara:2, bilal:1, hina:1
+expense Taxi 1800 paid by bilal split equally except hina
+expense Lunch 2400 paid by hina split exact ali:800, sara:800, bilal:800
+expense Gift 3000 paid by ali split percent ali:40, sara:30, bilal:30
+expense Meal 1000 paid by ali split equally tax 10% tip 5%
+expense Cab 900 paid by sara in Trip split equally</div>
+      <button type="button" class="btn btn-sm btn-soft" data-insert="expense Meal 1000 paid by ali split equally tax 10% tip 5%">Insert tax/tip example</button>
+    </div>
+    <div class="doc-item">
+      <strong>Payment</strong>
+      <p class="doc-desc">Records money already handed over, reducing what the sender owes.</p>
+      <div class="doc-code">payment bilal pays sara 1000</div>
+      <button type="button" class="btn btn-sm btn-soft" data-insert="payment bilal pays sara 1000">Insert</button>
+    </div>
+    <div class="doc-item">
+      <strong>Settle &amp; Remind</strong>
+      <p class="doc-desc">Computes minimum transfers and generates polite reminder messages with a recurring day schedule.</p>
+      <div class="doc-code">settle
+remind all every 3 days
+remind bilal every 2 days</div>
+      <button type="button" class="btn btn-sm btn-soft" data-insert="settle\nremind all every 3 days">Insert</button>
+    </div>
+
+    <h3>Grammar Summary (EBNF)</h3>
+    <div class="doc-code">Program   := { Statement NEWLINE | COMMENT NEWLINE } EOF
+Statement := Currency | Group | Account | Expense | Payment | Settle | Remind
+Currency  := "currency" IDENT
+Group     := "group" IDENT "=" IDENT { "," IDENT }
+Account   := "account" IDENT STRING
+Expense   := "expense" (IDENT | STRING) NUMBER
+             "paid" "by" IDENT [ "in" IDENT ]
+             "split" Mode { Option }
+Mode      := "equally"
+           | "shares"  Alloc { "," Alloc }
+           | "exact"   Alloc { "," Alloc }
+           | "percent" Alloc { "," Alloc }
+Alloc     := IDENT ":" (NUMBER | PERCENT)
+Option    := "except" IDENT { "," IDENT }
+           | "tax" (PERCENT | NUMBER)
+           | "tip" (PERCENT | NUMBER)
+Payment   := "payment" IDENT "pays" IDENT NUMBER [ "in" IDENT ]
+Settle    := "settle"
+Remind    := "remind" ("all" | IDENT) "every" NUMBER ("day" | "days")</div>
+
+    <h3>Common Errors</h3>
+    <div class="doc-item">
+      <p class="doc-desc"><strong>Exact split mismatch:</strong> Ensure exact numbers sum to the grand total (including tax and tip).</p>
+      <p class="doc-desc"><strong>Percent not 100:</strong> Percentages must add up to exactly 100%.</p>
+      <p class="doc-desc"><strong>"except" with non-equal mode:</strong> Only use <code>except</code> with <code>split equally</code>.</p>
+      <p class="doc-desc"><strong>Unknown name:</strong> SplitScript suggests the closest member using Levenshtein edit distance.</p>
+    </div>
+
+    <h3>How Exact Math &amp; Settlement Work</h3>
+    <p class="doc-desc">Every amount is converted to integer minor units (paisa) using <code>BigInt</code>, eliminating floating-point drift even on huge amounts. Remainders are assigned via the largest-remainder method so shares always sum to the exact total. Transfers use greedy min-cash-flow matching (near-optimal in practice; exact minimisation is NP-hard).</p>
+  `;
+
+  // Application state
+  const state = {
+    compiled: null,
+    activeTab: 'summary',
+    activeGroup: '__all__',
+    activeSubTab: 'pipeline',
+    activeExport: 'json',
+    showIgnoredTokens: false,
+    paidIds: new Set(),
+    selfTests: null,
+    debounceTimer: null,
+    lastFocusBeforeDrawer: null
+  };
+
+  // DOM references
+  const $ = id => document.getElementById(id);
+  const elEditor = $('editorInput');
+  const elHighlight = $('editorHighlight');
+  const elGutter = $('editorGutter');
+  const elStatus = $('statusMsg');
+  const elCursor = $('cursorPos');
+  const elProblems = $('problemsList');
+  const elTooltip = $('editorTooltip');
+  const elGroupStrip = $('groupStrip');
+  const elGroupBtns = $('groupButtons');
+  const elExample = $('exampleSelect');
+  const elToast = $('toast');
+  const elDrawer = $('docsDrawer');
+  const elBackdrop = $('docsBackdrop');
+  $('docsBody').innerHTML = DOCS_HTML;
+
+  let toastTimer = null;
+  function showToast(msg) {
+    elToast.textContent = msg;
+    elToast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => elToast.classList.remove('show'), 2200);
+  }
+
+  function copyText(text, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => showToast(`${label || 'Copied'} to clipboard`),
+        () => fallbackCopy(text, label)
+      );
+    } else {
+      fallbackCopy(text, label);
+    }
+  }
+
+  function fallbackCopy(text, label) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast(`${label || 'Copied'} to clipboard`); }
+    catch (_) { showToast('Copy unavailable in this browser'); }
+    document.body.removeChild(ta);
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Downloaded ${filename}`);
+  }
+
+  function loadPaidState() {
+    try {
+      const raw = safeStorageGet('splitscript_paid');
+      if (raw) state.paidIds = new Set(JSON.parse(raw));
+    } catch (_) { state.paidIds = new Set(); }
+  }
+
+  function savePaidState() {
+    safeStorageSet('splitscript_paid', JSON.stringify(Array.from(state.paidIds)));
+  }
+
+  // Theme management
+  function applyTheme(dark) {
+    document.documentElement.classList.toggle('dark', dark);
+    $('themeIconMoon').hidden = dark;
+    $('themeIconSun').hidden = !dark;
+    safeStorageSet('splitscript_theme', dark ? 'dark' : 'light');
+  }
+
+  // Syntax highlight overlay with exact diagnostic underlines
+  function renderHighlight(source, tokens, diagnostics) {
+    const norm = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const lines = norm.split('\n');
+
+    // Line-level gutter markers
+    const lineSev = new Map();
+    const diagsByLine = new Map();
+    for (const d of diagnostics) {
+      if (!diagsByLine.has(d.line)) diagsByLine.set(d.line, []);
+      diagsByLine.get(d.line).push(d);
+      const prev = lineSev.get(d.line);
+      if (d.severity === 'error' || !prev) lineSev.set(d.line, d.severity);
+    }
+
+    elGutter.innerHTML = lines.map((_, idx) => {
+      const ln = idx + 1;
+      const sev = lineSev.get(ln);
+      const cls = sev === 'error' ? 'has-error' : (sev === 'warning' ? 'has-warn' : '');
+      return `<div class="${cls}">${ln}</div>`;
+    }).join('');
+
+    // Build tokens grouped by line for clean per-line diagnostic span wrapping
+    const tokensByLine = new Map();
+    for (const t of tokens) {
+      if (t.type === 'NEWLINE' || t.type === 'EOF') continue;
+      if (!tokensByLine.has(t.line)) tokensByLine.set(t.line, []);
+      tokensByLine.get(t.line).push(t);
+    }
+
+    const outLines = lines.map((lineText, idx) => {
+      const ln = idx + 1;
+      const lToks = tokensByLine.get(ln) || [];
+      const lDiags = diagsByLine.get(ln) || [];
+
+      let colCursor = 1;
+      let html = '';
+
+      function wrapDiag(segmentHtml, startCol, endCol) {
+        const hit = lDiags.find(d => startCol < d.endColumn && endCol > d.column);
+        if (!hit) return segmentHtml;
+        const dIdx = diagnostics.indexOf(hit);
+        const cls = hit.severity === 'warning' ? 'diag-mark is-warn' : 'diag-mark';
+        return `<mark class="${cls}" data-diag="${dIdx}">${segmentHtml}</mark>`;
+      }
+
+      for (const t of lToks) {
+        if (t.column > colCursor) {
+          const gap = lineText.slice(colCursor - 1, t.column - 1);
+          html += wrapDiag(escapeHtml(gap), colCursor, t.column);
+        }
+        const raw = lineText.slice(t.column - 1, t.endColumn - 1) || t.raw;
+        let cls = 'tok-ident';
+        if (t.type === 'KEYWORD') cls = 'tok-kw';
+        else if (t.type === 'NUMBER' || t.type === 'PERCENT') cls = 'tok-num';
+        else if (t.type === 'STRING') cls = 'tok-str';
+        else if (t.type === 'COMMENT') cls = 'tok-cmt';
+        else if (t.type === 'COMMA' || t.type === 'COLON' || t.type === 'EQUALS') cls = 'tok-op';
+        const spanHtml = `<span class="${cls}">${escapeHtml(raw)}</span>`;
+        html += wrapDiag(spanHtml, t.column, t.endColumn);
+        colCursor = t.endColumn;
+      }
+      if (colCursor - 1 < lineText.length) {
+        const tail = lineText.slice(colCursor - 1);
+        html += wrapDiag(escapeHtml(tail), colCursor, lineText.length + 1);
+      }
+      return html;
+    });
+
+    // Trailing newline keeps highlight height aligned with textarea
+    elHighlight.innerHTML = outLines.join('\n') + '\n';
+  }
+
+  function syncScroll() {
+    elHighlight.scrollTop = elEditor.scrollTop;
+    elHighlight.scrollLeft = elEditor.scrollLeft;
+    elGutter.scrollTop = elEditor.scrollTop;
+  }
+
+  function updateCursorPos() {
+    const pos = elEditor.selectionStart || 0;
+    const before = elEditor.value.slice(0, pos).replace(/\r\n/g, '\n');
+    const parts = before.split('\n');
+    elCursor.textContent = `Ln ${parts.length}, Col ${parts[parts.length - 1].length + 1}`;
+  }
+
+  function jumpToLineCol(line, col) {
+    const norm = elEditor.value.replace(/\r\n/g, '\n');
+    const lines = norm.split('\n');
+    let offset = 0;
+    for (let i = 0; i < Math.min(line - 1, lines.length - 1); i++) {
+      offset += lines[i].length + 1;
+    }
+    const target = Math.min(offset + Math.max(0, col - 1), norm.length);
+    elEditor.focus();
+    elEditor.setSelectionRange(target, target);
+    const lineHeight = 13 * 1.65;
+    elEditor.scrollTop = Math.max(0, (line - 4) * lineHeight);
+    syncScroll();
+    updateCursorPos();
+  }
+
+  function getSelectedGroups() {
+    if (!state.compiled) return [];
+    if (state.activeGroup === '__all__') return state.compiled.groups;
+    const found = state.compiled.groups.filter(g => g.key === state.activeGroup);
+    return found.length ? found : state.compiled.groups;
+  }
+
+  function renderStatusAndProblems(compiled) {
+    const errN = compiled.errors.length;
+    const warnN = compiled.warnings.length;
+    if (!compiled.source.trim()) {
+      elStatus.className = 'status-msg status-ok';
+      elStatus.textContent = 'Ready — type a program or pick an example';
+    } else if (errN > 0) {
+      elStatus.className = 'status-msg status-err';
+      elStatus.textContent = `✗ ${errN} error${errN === 1 ? '' : 's'}${warnN ? ` · ${warnN} warning${warnN === 1 ? '' : 's'}` : ''}`;
+    } else if (warnN > 0) {
+      elStatus.className = 'status-msg status-warn';
+      elStatus.textContent = `⚠ ${warnN} warning${warnN === 1 ? '' : 's'} (no errors)`;
+    } else {
+      elStatus.className = 'status-msg status-ok';
+      elStatus.textContent = '✓ No errors';
+    }
+
+    elProblems.innerHTML = compiled.diagnostics.map(d => {
+      const isErr = d.severity === 'error';
+      return `<button type="button" class="problem-item" data-line="${d.line}" data-col="${d.column}">
+        <span class="problem-tag ${isErr ? 'is-err' : 'is-warn'}">${isErr ? '✗ Error' : '⚠ Warning'}</span>
+        <span class="problem-text">
+          <span class="problem-loc">Ln ${d.line}:${d.column}</span>${escapeHtml(d.message)}
+          ${d.hint ? `<span class="problem-hint">${escapeHtml(d.hint)}</span>` : ''}
+        </span>
+      </button>`;
+    }).join('');
+  }
+
+  function renderGroupStrip(compiled) {
+    if (compiled.groups.length <= 1) {
+      elGroupStrip.hidden = true;
+      state.activeGroup = '__all__';
+      return;
+    }
+    elGroupStrip.hidden = false;
+    if (state.activeGroup !== '__all__' && !compiled.groups.some(g => g.key === state.activeGroup)) {
+      state.activeGroup = '__all__';
+    }
+    let html = `<button type="button" class="seg-btn" aria-pressed="${state.activeGroup === '__all__'}" data-group="__all__">All groups</button>`;
+    for (const g of compiled.groups) {
+      html += `<button type="button" class="seg-btn" aria-pressed="${state.activeGroup === g.key}" data-group="${escapeHtml(g.key)}">${escapeHtml(g.name)}</button>`;
+    }
+    elGroupBtns.innerHTML = html;
+  }
+
+  function emptyStateHtml() {
+    return `<div class="empty-state">
+      <h3>No expenses to calculate yet</h3>
+      <p>Declare a group and add expenses in the editor on the left, or load a ready-made example to explore SplitScript.</p>
+      <button type="button" class="btn btn-primary" data-load-example="friendsTrip">Load an example</button>
+    </div>`;
+  }
+
+  function renderSummaryTab(compiled, groups) {
+    if (groups.length === 0) return emptyStateHtml();
+    const cur = compiled.currency;
+    const totalSpent = groups.reduce((s, g) => s + g.totalSpentPaisa, 0n);
+    const numExpenses = groups.reduce((s, g) => s + g.expenses.length, 0);
+    const uniquePeople = new Set();
+    groups.forEach(g => g.balances.forEach(b => uniquePeople.add(b.key)));
+    const numPayments = groups.reduce((s, g) => s + g.settlement.optimisedCount, 0);
+
+    let html = `<div class="stat-grid">
+      <div class="stat-card"><div class="stat-label">Total spent (${escapeHtml(cur)})</div><div class="stat-value tnum">${formatPaisa(totalSpent)}</div></div>
+      <div class="stat-card"><div class="stat-label">Expenses</div><div class="stat-value tnum">${numExpenses}</div></div>
+      <div class="stat-card"><div class="stat-label">People</div><div class="stat-value tnum">${uniquePeople.size}</div></div>
+      <div class="stat-card"><div class="stat-label">Payments needed</div><div class="stat-value tnum">${numPayments}</div></div>
+    </div>`;
+
+    for (const g of groups) {
+      html += `<div class="summary-callout">
+        <div class="summary-callout-title">${escapeHtml(g.name)}${groups.length > 1 ? ` · ${formatPaisa(g.totalSpentPaisa, { currency: cur })}` : ''}</div>
+        <p class="summary-sentence">${escapeHtml(makeSummarySentence(g, cur))}</p>
+      </div>`;
+    }
+
+    html += `<div class="summary-section-title">Net position overview</div>`;
+    for (const g of groups) {
+      if (groups.length > 1) html += `<div class="group-sep">${escapeHtml(g.name)}</div>`;
+      html += `<div class="mini-list">`;
+      for (const b of g.balances) {
+        const cls = b.netPaisa > 0n ? 'amt-credit' : (b.netPaisa < 0n ? 'amt-debt' : 'amt-zero');
+        const label = b.netPaisa > 0n ? 'gets back' : (b.netPaisa < 0n ? 'owes' : 'settled');
+        html += `<div class="mini-row">
+          <span><strong>${escapeHtml(prettyName(b.display))}</strong> <span style="color:var(--text-muted);font-size:12px;">· ${label}</span></span>
+          <span class="mono ${cls}">${formatPaisa(b.netPaisa, { showPlus: true, currency: cur })}</span>
+        </div>`;
+      }
+      html += `</div>`;
+    }
+    return html;
+  }
+
+  function renderBalancesTab(compiled, groups) {
+    if (groups.length === 0) return emptyStateHtml();
+    const cur = compiled.currency;
+    let html = `<div class="balance-legend"><span>← Owes money (coral)</span><span>Gets money back (green) →</span></div>`;
+
+    for (const g of groups) {
+      if (groups.length > 1) html += `<div class="group-sep">${escapeHtml(g.name)}</div>`;
+      let maxAbs = 0n;
+      for (const b of g.balances) {
+        const a = b.netPaisa < 0n ? -b.netPaisa : b.netPaisa;
+        if (a > maxAbs) maxAbs = a;
+      }
+      const sorted = [...g.balances].sort((a, b) => (b.netPaisa > a.netPaisa ? 1 : (b.netPaisa < a.netPaisa ? -1 : 0)));
+      for (const b of sorted) {
+        const abs = b.netPaisa < 0n ? -b.netPaisa : b.netPaisa;
+        // BigInt-safe percentage scaled to integer basis points so very large amounts never lose range
+        const pct = maxAbs > 0n ? Number((abs * 10000n) / maxAbs) / 100 : 0;
+        const leftBar = b.netPaisa < 0n ? `<div class="bal-bar" style="width:${pct}%;"></div>` : '';
+        const rightBar = b.netPaisa > 0n ? `<div class="bal-bar" style="width:${pct}%;"></div>` : '';
+        const cls = b.netPaisa > 0n ? 'amt-credit' : (b.netPaisa < 0n ? 'amt-debt' : 'amt-zero');
+        const stateLabel = b.netPaisa > 0n ? 'gets back' : (b.netPaisa < 0n ? 'owes' : 'settled');
+        html += `<div class="bal-row">
+          <div class="bal-person">${escapeHtml(prettyName(b.display))}<span class="bal-sub tnum">Paid ${formatPaisa(b.paidPaisa)}</span></div>
+          <div class="bal-track" role="img" aria-label="${escapeHtml(prettyName(b.display))} ${stateLabel} ${formatPaisa(abs, { currency: cur })}">
+            <div class="bal-half left">${leftBar}</div>
+            <div class="bal-zero-line"></div>
+            <div class="bal-half right">${rightBar}</div>
+          </div>
+          <div class="bal-amount mono ${cls}">${formatPaisa(b.netPaisa, { showPlus: true, currency: cur })}<span class="bal-state">${stateLabel}</span></div>
+        </div>`;
+      }
+    }
+    return html;
+  }
+
+  function renderSettleTab(compiled, groups) {
+    if (groups.length === 0) return emptyStateHtml();
+    const cur = compiled.currency;
+    let html = '';
+
+    for (const g of groups) {
+      if (groups.length > 1) html += `<div class="group-sep">${escapeHtml(g.name)}</div>`;
+      const s = g.settlement;
+      const saved = Math.max(0, s.rawCount - s.optimisedCount);
+      html += `<div class="settle-banner">
+        <span class="settle-badge tnum">${s.optimisedCount} payment${s.optimisedCount === 1 ? '' : 's'} instead of ${s.rawCount}</span>
+        <span class="panel-meta">${saved > 0 ? `Saved ${saved} transfer${saved === 1 ? '' : 's'}` : 'Already minimal'}</span>
+      </div>`;
+
+      if (s.transfers.length === 0) {
+        html += `<p style="color:var(--text-muted);margin:8px 0 18px;">Everyone in ${escapeHtml(g.name)} is settled up. No transfers needed.</p>`;
+        continue;
+      }
+
+      html += `<div class="transfer-list">`;
+      for (const t of s.transfers) {
+        const isPaid = state.paidIds.has(t.id);
+        html += `<div class="transfer-card ${isPaid ? 'is-paid' : ''}">
+          <div>
+            <div class="transfer-route">
+              <span>${escapeHtml(prettyName(t.fromDisplay))}</span>
+              <span class="transfer-arrow" aria-hidden="true">→</span>
+              <span>${escapeHtml(prettyName(t.toDisplay))}</span>
+            </div>
+            ${t.toAccount ? `<div class="transfer-acct">Pay to: <span>${escapeHtml(t.toAccount)}</span> <button type="button" class="btn btn-sm" style="height:24px;padding:0 7px;font-size:11.5px;" data-copy="${escapeHtml(t.toAccount)}" data-copy-label="Account copied">Copy</button></div>` : ''}
+          </div>
+          <div class="transfer-right">
+            <span class="transfer-amt mono">${formatPaisa(t.amountPaisa, { currency: cur })}</span>
+            <label class="check-toggle">
+              <input type="checkbox" data-paid-id="${escapeHtml(t.id)}" ${isPaid ? 'checked' : ''}>
+              <span>${isPaid ? 'Paid' : 'Mark as paid'}</span>
+            </label>
+          </div>
+        </div>`;
+      }
+      html += `</div>`;
+    }
+
+    html += `<p class="settle-note">Note: Greedy min-cash-flow repeatedly matches the largest debtor with the largest creditor. It is near-optimal in practice; finding the mathematically smallest transfer set for arbitrary debts is NP-hard.</p>`;
+    return html;
+  }
+
+  function renderRemindersTab(compiled, groups) {
+    if (groups.length === 0) return emptyStateHtml();
+    const cards = generateReminders(compiled, groups);
+    if (cards.length === 0) {
+      return `<div class="empty-state">
+        <h3>No reminders needed</h3>
+        <p>${compiled.reminders.length > 0 ? 'Everyone matching your remind statements is already settled up.' : 'Everyone is settled up right now.'}</p>
+      </div>`;
+    }
+    const cur = compiled.currency;
+    let html = cards[0].isDefault
+      ? `<p style="font-size:12.5px;color:var(--text-muted);margin:0 0 14px;">Previewing default 3-day schedule. Add <code>remind all every 3 days</code> or <code>remind name every 2 days</code> to customise.</p>`
+      : '';
+
+    html += `<div class="reminder-list">`;
+    for (const r of cards) {
+      const allPaid = r.transferIds.every(id => state.paidIds.has(id));
+      const waHref = `https://wa.me/?text=${encodeURIComponent(r.message)}`;
+      html += `<article class="reminder-card" style="${allPaid ? 'opacity:0.65;' : ''}">
+        <div class="reminder-head">
+          <span class="reminder-who">${escapeHtml(r.personName)} · <span class="mono">${formatPaisa(r.totalPaisa, { currency: cur })}</span>${groups.length > 1 ? ` · ${escapeHtml(r.groupName)}` : ''}${allPaid ? ' · Marked paid' : ''}</span>
+          <span class="reminder-sched">${escapeHtml(r.schedule)}</span>
+        </div>
+        <div class="reminder-msg">${escapeHtml(r.message)}</div>
+        <div class="reminder-actions">
+          <button type="button" class="btn btn-sm" data-copy="${escapeHtml(r.message)}" data-copy-label="Reminder copied">Copy message</button>
+          <a class="btn btn-sm btn-soft" href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+        </div>
+      </article>`;
+    }
+    html += `</div>`;
+    return html;
+  }
+
+  function renderLedgerTab(compiled, groups) {
+    if (groups.length === 0) return emptyStateHtml();
+    const cur = compiled.currency;
+    let html = '';
+    for (const g of groups) {
+      if (groups.length > 1) html += `<div class="group-sep">${escapeHtml(g.name)}</div>`;
+      if (g.expenses.length === 0 && g.payments.length === 0) {
+        html += `<p style="color:var(--text-muted);">No entries in ${escapeHtml(g.name)} yet.</p>`;
+        continue;
+      }
+      html += `<div class="table-wrap"><table>
+        <thead><tr>
+          <th>Item</th>
+          <th>Paid by</th>
+          <th>Mode</th>
+          <th class="num">Base</th>
+          <th class="num">Total (${escapeHtml(cur)})</th>
+          <th>Per-person split</th>
+        </tr></thead><tbody>`;
+
+      for (const e of g.expenses) {
+        const extras = [];
+        if (e.taxPaisa > 0n) extras.push(`tax ${e.taxRate}%`);
+        if (e.tipPaisa > 0n) extras.push(`tip ${e.tipRate}%`);
+        const modeTxt = e.exceptNames.length ? `${e.mode} except ${e.exceptNames.join(', ')}` : e.mode;
+        const splitTxt = e.splits.map(s => `${prettyName(s.display)}: ${formatPaisa(s.amountPaisa)}`).join(' · ');
+        html += `<tr>
+          <td><strong>${escapeHtml(e.label)}</strong>${extras.length ? `<div class="split-detail">${escapeHtml(extras.join(', '))}</div>` : ''}</td>
+          <td>${escapeHtml(prettyName(e.payerDisplay))}</td>
+          <td>${escapeHtml(modeTxt)}</td>
+          <td class="num mono">${formatPaisa(e.basePaisa)}</td>
+          <td class="num mono"><strong>${formatPaisa(e.totalPaisa)}</strong></td>
+          <td class="split-detail mono">${escapeHtml(splitTxt)}</td>
+        </tr>`;
+      }
+
+      for (const p of g.payments) {
+        html += `<tr>
+          <td><strong>Payment</strong></td>
+          <td>${escapeHtml(prettyName(p.fromDisplay))} → ${escapeHtml(prettyName(p.toDisplay))}</td>
+          <td>settlement</td>
+          <td class="num mono">—</td>
+          <td class="num mono">${formatPaisa(p.amountPaisa)}</td>
+          <td class="split-detail">Reduces debt directly</td>
+        </tr>`;
+      }
+
+      html += `</tbody></table></div>`;
+    }
+    return html;
+  }
+
+  function renderAstNode(node, label) {
+    if (node === null || node === undefined) return '';
+    if (typeof node === 'string' || typeof node === 'number' || typeof node === 'boolean' || typeof node === 'bigint') {
+      const cls = typeof node === 'number' || typeof node === 'bigint' ? 'ast-val-num' : 'ast-val-str';
+      return `<div class="ast-leaf"><span class="ast-key">${escapeHtml(label)}:</span> <span class="${cls}">${escapeHtml(String(node))}</span></div>`;
+    }
+    if (Array.isArray(node)) {
+      if (node.length === 0) return '';
+      return `<details open><summary><span class="ast-key">${escapeHtml(label)}</span> [${node.length}]</summary>${node.map((item, i) => renderAstNode(item, `${i}`)).join('')}</details>`;
+    }
+    if (typeof node === 'object') {
+      const skip = new Set(['token', 'codeToken', 'nameToken', 'personToken', 'detailsToken', 'labelToken', 'amountToken', 'payerToken', 'groupToken', 'exceptToken', 'taxToken', 'tipToken', 'fromToken', 'toToken', 'whoToken', 'intervalToken', 'valueToken']);
+      const title = node.type ? `<span class="ast-type">${escapeHtml(node.type)}</span>` : '';
+      const spanInfo = node.span ? ` <span class="ast-key">(${node.span.line}:${node.span.column})</span>` : '';
+      const entries = Object.entries(node).filter(([k, v]) => k !== 'type' && k !== 'span' && !skip.has(k) && v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0));
+      return `<details open><summary>${label ? `<span class="ast-key">${escapeHtml(label)}:</span> ` : ''}${title}${spanInfo}</summary>${entries.map(([k, v]) => renderAstNode(v, k)).join('')}</details>`;
+    }
+    return '';
+  }
+
+  function renderHoodTab(compiled) {
+    const sub = state.activeSubTab;
+    let html = `<div class="subtabs" role="tablist" aria-label="Compiler inspector views">
+      <button type="button" class="seg-btn" aria-pressed="${sub === 'pipeline'}" data-subtab="pipeline">Pipeline</button>
+      <button type="button" class="seg-btn" aria-pressed="${sub === 'tokens'}" data-subtab="tokens">Tokens (${compiled.counts.tokens})</button>
+      <button type="button" class="seg-btn" aria-pressed="${sub === 'ast'}" data-subtab="ast">AST (${compiled.counts.statements})</button>
+      <button type="button" class="seg-btn" aria-pressed="${sub === 'tests'}" data-subtab="tests">Self-Tests</button>
+    </div>`;
+
+    if (sub === 'pipeline') {
+      const t = compiled.timings;
+      const fmtMs = v => `${v.toFixed(2)} ms`;
+      html += `<div class="pipeline-flow">
+        <div class="pipe-stage"><div class="pipe-stage-name">1. Lex</div><div class="pipe-stage-count tnum">${compiled.counts.tokens}</div><div class="pipe-stage-time tnum">tokens · ${fmtMs(t.lex)}</div></div>
+        <div class="pipe-stage"><div class="pipe-stage-name">2. Parse</div><div class="pipe-stage-count tnum">${compiled.counts.statements}</div><div class="pipe-stage-time tnum">nodes · ${fmtMs(t.parse)}</div></div>
+        <div class="pipe-stage"><div class="pipe-stage-name">3. Analyse</div><div class="pipe-stage-count tnum">${compiled.counts.diagnostics}</div><div class="pipe-stage-time tnum">notes · ${fmtMs(t.analyse)}</div></div>
+        <div class="pipe-stage"><div class="pipe-stage-name">4. Interpret</div><div class="pipe-stage-count tnum">${compiled.counts.entries}</div><div class="pipe-stage-time tnum">entries · ${fmtMs(t.interpret)}</div></div>
+        <div class="pipe-stage"><div class="pipe-stage-name">5. Optimise</div><div class="pipe-stage-count tnum">${compiled.counts.transfers}</div><div class="pipe-stage-time tnum">transfers · ${fmtMs(t.optimise)}</div></div>
+      </div>
+      <div class="pipe-note">
+        <strong>Total compile time:</strong> <span class="mono">${fmtMs(t.total)}</span><br><br>
+        SplitScript is implemented as a real 5-stage client-side compiler with zero external dependencies:
+        a Unicode-aware lexer, a recursive-descent parser with per-line error recovery, a two-pass semantic analyser with Levenshtein suggestions,
+        a <code>BigInt</code> minor-unit interpreter using largest-remainder distribution, and a greedy min-cash-flow settlement optimiser.
+      </div>`;
+    } else if (sub === 'tokens') {
+      const shown = compiled.tokens.filter(t => state.showIgnoredTokens || (t.type !== 'NEWLINE' && t.type !== 'COMMENT'));
+      html += `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap;">
+        <span class="panel-meta">Showing ${shown.length} of ${compiled.tokens.length} tokens</span>
+        <label class="check-toggle"><input type="checkbox" id="toggleIgnoredTokens" ${state.showIgnoredTokens ? 'checked' : ''}><span>Include newlines &amp; comments</span></label>
+      </div>
+      <div class="table-wrap" style="max-height:420px;overflow:auto;"><table>
+        <thead><tr><th class="num">#</th><th>Type</th><th>Value</th><th class="num">Line:Col</th></tr></thead><tbody>
+        ${shown.map((tk, i) => `<tr>
+          <td class="num mono">${i + 1}</td>
+          <td class="mono" style="color:var(--tok-kw);font-weight:600;">${tk.type}</td>
+          <td class="mono">${escapeHtml(tk.value || '∅')}</td>
+          <td class="num mono">${tk.line}:${tk.column}</td>
+        </tr>`).join('')}
+        </tbody></table></div>`;
+    } else if (sub === 'ast') {
+      html += `<div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button type="button" class="btn btn-sm" id="astExpandAll">Expand all</button>
+        <button type="button" class="btn btn-sm" id="astCollapseAll">Collapse all</button>
+      </div>
+      <div class="ast-tree" id="astTreeContainer">${compiled.ast.body.length ? renderAstNode(compiled.ast, 'Program') : '<span class="ast-key">Empty AST (0 statements)</span>'}</div>`;
+    } else if (sub === 'tests') {
+      if (!state.selfTests) state.selfTests = runSelfTests();
+      const passed = state.selfTests.filter(t => t.pass).length;
+      html += `<div class="test-summary">
+        <strong class="${passed === state.selfTests.length ? 'status-ok' : 'status-err'}">${passed} / ${state.selfTests.length} tests passed</strong>
+        <button type="button" class="btn btn-sm btn-primary" id="rerunTestsBtn">Run self-tests</button>
+      </div>
+      <div class="table-wrap">
+        ${state.selfTests.map(t => `<div class="test-row">
+          <span class="${t.pass ? 'test-pass' : 'test-fail'}">${t.pass ? '✓ PASS' : '✗ FAIL'}</span>
+          <div><strong>${escapeHtml(t.name)}</strong><div class="test-detail mono">${escapeHtml(t.detail)}</div></div>
+        </div>`).join('')}
+      </div>`;
+    }
+    return html;
+  }
+
+  function renderExportTab(compiled, groups) {
+    if (groups.length === 0) return emptyStateHtml();
+    const fmt = state.activeExport;
+    let content = '';
+    let ext = 'txt';
+    let mime = 'text/plain;charset=utf-8';
+    if (fmt === 'json') { content = exportJSON(compiled, groups); ext = 'json'; mime = 'application/json;charset=utf-8'; }
+    else if (fmt === 'csv') { content = exportCSV(compiled, groups); ext = 'csv'; mime = 'text/csv;charset=utf-8'; }
+    else if (fmt === 'text') { content = exportText(compiled, groups); ext = 'txt'; }
+    else { content = exportWhatsApp(compiled, groups); ext = 'txt'; }
+
+    const waLink = fmt === 'whatsapp'
+      ? `<a class="btn btn-sm btn-soft" href="https://wa.me/?text=${encodeURIComponent(content)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>`
+      : '';
+
+    return `<div class="export-toolbar">
+      <div class="seg-group" role="group" aria-label="Export format">
+        <button type="button" class="seg-btn" aria-pressed="${fmt === 'json'}" data-export="json">JSON</button>
+        <button type="button" class="seg-btn" aria-pressed="${fmt === 'csv'}" data-export="csv">CSV</button>
+        <button type="button" class="seg-btn" aria-pressed="${fmt === 'text'}" data-export="text">Text</button>
+        <button type="button" class="seg-btn" aria-pressed="${fmt === 'whatsapp'}" data-export="whatsapp">WhatsApp</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${waLink}
+        <button type="button" class="btn btn-sm" id="exportCopyBtn">Copy</button>
+        <button type="button" class="btn btn-sm btn-primary" id="exportDownloadBtn" data-ext="${ext}" data-mime="${mime}">Download .${ext}</button>
+      </div>
+    </div>
+    <pre class="export-pre" id="exportPreview">${escapeHtml(content)}</pre>`;
+  }
+
+  function renderActivePanel() {
+    const compiled = state.compiled;
+    if (!compiled) return;
+    const groups = getSelectedGroups();
+    const t = state.activeTab;
+    if (t === 'summary') $('panel-summary').innerHTML = renderSummaryTab(compiled, groups);
+    else if (t === 'balances') $('panel-balances').innerHTML = renderBalancesTab(compiled, groups);
+    else if (t === 'settle') $('panel-settle').innerHTML = renderSettleTab(compiled, groups);
+    else if (t === 'reminders') $('panel-reminders').innerHTML = renderRemindersTab(compiled, groups);
+    else if (t === 'ledger') $('panel-ledger').innerHTML = renderLedgerTab(compiled, groups);
+    else if (t === 'hood') $('panel-hood').innerHTML = renderHoodTab(compiled);
+    else if (t === 'export') $('panel-export').innerHTML = renderExportTab(compiled, groups);
+  }
+
+  function switchTab(tabName) {
+    state.activeTab = tabName;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const active = btn.dataset.tab === tabName;
+      btn.setAttribute('aria-selected', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('.tab-panel').forEach(panel => {
+      panel.hidden = panel.id !== `panel-${tabName}`;
+    });
+    renderActivePanel();
+  }
+
+  function runCompile(saveDraft) {
+    const source = elEditor.value;
+    const compiled = compileSplitScript(source);
+    state.compiled = compiled;
+    renderHighlight(source, compiled.tokens, compiled.diagnostics);
+    renderStatusAndProblems(compiled);
+    renderGroupStrip(compiled);
+    renderActivePanel();
+    syncScroll();
+    if (saveDraft !== false) safeStorageSet('splitscript_draft', source);
+  }
+
+  // Hover tooltip over diagnostic marks inside the editor highlight backdrop
+  elEditor.addEventListener('mousemove', e => {
+    const marks = elHighlight.querySelectorAll('mark.diag-mark');
+    let hitMark = null;
+    for (const m of marks) {
+      const rects = m.getClientRects();
+      for (const r of rects) {
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+          hitMark = m;
+          break;
+        }
+      }
+      if (hitMark) break;
+    }
+    if (!hitMark || !state.compiled) {
+      elTooltip.classList.remove('show');
+      return;
+    }
+    const diag = state.compiled.diagnostics[Number(hitMark.dataset.diag)];
+    if (!diag) { elTooltip.classList.remove('show'); return; }
+    const sevClass = diag.severity === 'warning' ? 'tt-warn' : 'tt-err';
+    const sevLabel = diag.severity === 'warning' ? '⚠ Warning:' : '✗ Error:';
+    elTooltip.innerHTML = `<span class="tt-sev ${sevClass}">${sevLabel}</span>${escapeHtml(diag.message)}${diag.hint ? `<div class="tt-hint">${escapeHtml(diag.hint)}</div>` : ''}`;
+    const x = Math.min(window.innerWidth - 356, e.clientX + 14);
+    const y = Math.min(window.innerHeight - 100, e.clientY + 18);
+    elTooltip.style.left = `${Math.max(8, x)}px`;
+    elTooltip.style.top = `${Math.max(8, y)}px`;
+    elTooltip.classList.add('show');
+  });
+  elEditor.addEventListener('mouseleave', () => elTooltip.classList.remove('show'));
+
+  // Editor events (auto-run 400 ms after typing, Ctrl/Cmd+Enter immediate run, Tab inserts 2 spaces)
+  elEditor.addEventListener('input', () => {
+    updateCursorPos();
+    if (state.compiled) {
+      const lx = lex(elEditor.value);
+      renderHighlight(elEditor.value, lx.tokens, []);
+    }
+    clearTimeout(state.debounceTimer);
+    state.debounceTimer = setTimeout(() => runCompile(true), 400);
+  });
+  elEditor.addEventListener('scroll', syncScroll);
+  elEditor.addEventListener('click', updateCursorPos);
+  elEditor.addEventListener('keyup', updateCursorPos);
+  elEditor.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(state.debounceTimer);
+      runCompile(true);
+      showToast('Program executed');
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const s = elEditor.selectionStart;
+      const end = elEditor.selectionEnd;
+      elEditor.value = elEditor.value.slice(0, s) + '  ' + elEditor.value.slice(end);
+      elEditor.setSelectionRange(s + 2, s + 2);
+      elEditor.dispatchEvent(new Event('input'));
+    }
+  });
+
+  // Tab navigation with keyboard arrow support
+  document.querySelector('.tablist').addEventListener('click', e => {
+    const btn = e.target.closest('.tab-btn');
+    if (btn) switchTab(btn.dataset.tab);
+  });
+  document.querySelector('.tablist').addEventListener('keydown', e => {
+    const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx === -1) return;
+    let next = idx;
+    if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
+    else return;
+    e.preventDefault();
+    tabs[next].focus();
+    switchTab(tabs[next].dataset.tab);
+  });
+
+  // Header & control buttons
+  $('runBtn').addEventListener('click', () => { clearTimeout(state.debounceTimer); runCompile(true); showToast('Program executed'); });
+  $('clearBtn').addEventListener('click', () => { elEditor.value = ''; elExample.value = ''; runCompile(true); elEditor.focus(); });
+  elExample.addEventListener('change', () => {
+    const key = elExample.value;
+    if (!key || !EXAMPLES[key]) return;
+    elEditor.value = EXAMPLES[key].code;
+    state.activeGroup = '__all__';
+    runCompile(true);
+    if (key === 'errorDemo') switchTab('summary');
+    elExample.value = '';
+    showToast(`Loaded "${EXAMPLES[key].name}"`);
+  });
+
+  $('shareBtn').addEventListener('click', () => {
+    try {
+      const encoded = btoa(encodeURIComponent(elEditor.value));
+      const url = `${window.location.href.split('#')[0]}#code=${encoded}`;
+      try { history.replaceState(null, '', `#code=${encoded}`); } catch (_) { /* ignore on file:// */ }
+      copyText(url, 'Share link copied');
+    } catch (_) {
+      showToast('Could not encode share link');
+    }
+  });
+
+  $('themeBtn').addEventListener('click', () => {
+    applyTheme(!document.documentElement.classList.contains('dark'));
+  });
+
+  // Docs drawer
+  function openDocs() {
+    state.lastFocusBeforeDrawer = document.activeElement;
+    elBackdrop.classList.add('open');
+    elDrawer.classList.add('open');
+    elDrawer.focus();
+  }
+  function closeDocs() {
+    elBackdrop.classList.remove('open');
+    elDrawer.classList.remove('open');
+    if (state.lastFocusBeforeDrawer && state.lastFocusBeforeDrawer.focus) state.lastFocusBeforeDrawer.focus();
+  }
+  $('docsBtn').addEventListener('click', openDocs);
+  $('footerDocsBtn').addEventListener('click', openDocs);
+  $('closeDocsBtn').addEventListener('click', closeDocs);
+  elBackdrop.addEventListener('click', closeDocs);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && elDrawer.classList.contains('open')) closeDocs();
+  });
+
+  $('docsBody').addEventListener('click', e => {
+    const btn = e.target.closest('[data-insert]');
+    if (!btn) return;
+    const snippet = btn.dataset.insert.replace(/\\n/g, '\n');
+    const curVal = elEditor.value;
+    elEditor.value = curVal + (curVal && !curVal.endsWith('\n') ? '\n' : '') + snippet + '\n';
+    runCompile(true);
+    closeDocs();
+    showToast('Inserted snippet');
+  });
+
+  $('footerTestsBtn').addEventListener('click', () => {
+    state.selfTests = runSelfTests();
+    state.activeSubTab = 'tests';
+    switchTab('hood');
+    document.querySelector('.tablist').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  // Delegated clicks inside dynamic panels & problems list
+  elProblems.addEventListener('click', e => {
+    const btn = e.target.closest('.problem-item');
+    if (btn) jumpToLineCol(Number(btn.dataset.line), Number(btn.dataset.col));
+  });
+
+  elGroupBtns.addEventListener('click', e => {
+    const btn = e.target.closest('[data-group]');
+    if (!btn) return;
+    state.activeGroup = btn.dataset.group;
+    renderGroupStrip(state.compiled);
+    renderActivePanel();
+  });
+
+  document.querySelector('.tab-body').addEventListener('click', e => {
+    const loadEx = e.target.closest('[data-load-example]');
+    if (loadEx) {
+      elEditor.value = EXAMPLES[loadEx.dataset.loadExample].code;
+      runCompile(true);
+      return;
+    }
+    const copyBtn = e.target.closest('[data-copy]');
+    if (copyBtn) {
+      copyText(copyBtn.dataset.copy, copyBtn.dataset.copyLabel || 'Copied');
+      return;
+    }
+    const subBtn = e.target.closest('[data-subtab]');
+    if (subBtn) {
+      state.activeSubTab = subBtn.dataset.subtab;
+      renderActivePanel();
+      return;
+    }
+    const expBtn = e.target.closest('[data-export]');
+    if (expBtn) {
+      state.activeExport = expBtn.dataset.export;
+      renderActivePanel();
+      return;
+    }
+    if (e.target.id === 'exportCopyBtn') {
+      copyText($('exportPreview').textContent, 'Export copied');
+      return;
+    }
+    if (e.target.id === 'exportDownloadBtn') {
+      const ext = e.target.dataset.ext;
+      const mime = e.target.dataset.mime;
+      downloadFile(`splitscript-settlement.${ext}`, $('exportPreview').textContent, mime);
+      return;
+    }
+    if (e.target.id === 'rerunTestsBtn') {
+      state.selfTests = runSelfTests();
+      renderActivePanel();
+      showToast('Self-tests completed');
+      return;
+    }
+    if (e.target.id === 'astExpandAll') {
+      document.querySelectorAll('#astTreeContainer details').forEach(d => { d.open = true; });
+      return;
+    }
+    if (e.target.id === 'astCollapseAll') {
+      document.querySelectorAll('#astTreeContainer details').forEach((d, idx) => { d.open = idx === 0; });
+    }
+  });
+
+  document.querySelector('.tab-body').addEventListener('change', e => {
+    if (e.target.dataset.paidId) {
+      const id = e.target.dataset.paidId;
+      if (e.target.checked) state.paidIds.add(id);
+      else state.paidIds.delete(id);
+      savePaidState();
+      renderActivePanel();
+      return;
+    }
+    if (e.target.id === 'toggleIgnoredTokens') {
+      state.showIgnoredTokens = e.target.checked;
+      renderActivePanel();
+    }
+  });
+
+  // Boot: restore theme, paid toggles, and initial program (URL hash > localStorage > Friends trip example)
+  function init() {
+    const savedTheme = safeStorageGet('splitscript_theme');
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(savedTheme ? savedTheme === 'dark' : prefersDark);
+    loadPaidState();
+
+    let initialCode = null;
+    try {
+      const hash = window.location.hash || '';
+      const m = hash.match(/#code=([^&]+)/);
+      if (m) initialCode = decodeURIComponent(atob(m[1]));
+    } catch (_) { /* invalid share hash ignored */ }
+
+    if (initialCode === null) {
+      const savedDraft = safeStorageGet('splitscript_draft');
+      initialCode = savedDraft !== null ? savedDraft : EXAMPLES.friendsTrip.code;
+    }
+
+    elEditor.value = initialCode;
+    updateCursorPos();
+    runCompile(false);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
